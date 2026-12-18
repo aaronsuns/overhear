@@ -1,4 +1,5 @@
 import AVFoundation
+@_exported import OverhearCore
 
 /// A live audio input (the meeting app's output, or the microphone).
 public protocol CaptureSource: AnyObject, Sendable {
@@ -39,6 +40,3 @@ func copyBuffer(_ list: UnsafePointer<AudioBufferList>, format: AVAudioFormat) -
     return copy
 }
 
-// Buffers are copied out of Core Audio and then handed from one task to the next without
-// being shared, so passing them between tasks is safe.
-extension AVAudioPCMBuffer: @retroactive @unchecked Sendable {}

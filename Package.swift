@@ -13,7 +13,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "OverhearCore"),
-        .target(name: "OverhearAudio"),
+        .target(name: "OverhearAudio", dependencies: ["OverhearCore"]),
         .target(name: "OverhearASR", dependencies: [
             "OverhearCore",
             .product(name: "FluidAudio", package: "FluidAudio"),
