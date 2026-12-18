@@ -82,6 +82,7 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
         procID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
+        continuation.finish()
     }
 
     deinit {

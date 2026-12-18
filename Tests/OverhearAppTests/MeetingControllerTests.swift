@@ -1,0 +1,173 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import OverhearApp
+import OverhearASR
+import OverhearAudio
+import OverhearCore
+
+final class FakeSource: CaptureSource, @unchecked Sendable {
+    let buffers: AsyncStream<AVAudioPCMBuffer>
+    let restarts: AsyncStream<Void>
+    let cont: AsyncStream<AVAudioPCMBuffer>.Continuation
+    let restartCont: AsyncStream<Void>.Continuation
+    let isSystemWide: Bool
+    var started = false
+    init(systemWide: Bool = false) {
+        isSystemWide = systemWide
+        (buffers, cont) = AsyncStream.makeStream()
+        (restarts, restartCont) = AsyncStream.makeStream()
+    }
+    func start() throws { started = true }
+    func stop() { started = false; cont.finish(); restartCont.finish() }
+    func sendSecond() {
+        let f = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: 48_000)!
+        b.frameLength = 48_000
+        cont.yield(b)
+    }
+}
+
+actor FakeTranscriber: Transcriber {
+    nonisolated let segments: AsyncStream<Segment>
+    private let cont: AsyncStream<Segment>.Continuation
+    private let script: [Segment]
+    private(set) var fed = 0
+    init(_ script: [Segment]) {
+        self.script = script
+        (segments, cont) = AsyncStream.makeStream()
+    }
+    func start(track: Track, meetingStart: Date) async throws { for s in script { cont.yield(s) } }
+    func feed(_ buffer: AVAudioPCMBuffer) async { fed += 1 }
+    func emit(_ s: Segment) { cont.yield(s) }
+    func finish() async throws { cont.finish() }
+}
+
+private func tmpDir() -> URL {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("overhear-mc-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+    return u
+}
+
+@MainActor
+private func make(
+    folder: URL = tmpDir(), keepAudio: Bool = false, systemWide: Bool = false,
+    me: [Segment] = [], others: [Segment] = []
+) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
+    var s = Settings.default
+    s.outputFolder = folder
+    s.keepAudio = keepAudio
+    let meSrc = FakeSource(), othersSrc = FakeSource(systemWide: systemWide)
+    let meT = FakeTranscriber(me), othersT = FakeTranscriber(others)
+    let c = MeetingController(
+        settings: s,
+        makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
+        makeTranscriber: { track in track == .me ? meT : othersT },
+        version: "test")
+    return (c, meSrc, othersSrc, meT, othersT, folder)
+}
+
+private func mdFiles(_ dir: URL) -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+        .filter { $0.pathExtension == "md" }
+}
+
+private func cafFiles(_ dir: URL) -> [URL] {
+    let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)
+    return (e?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "caf" }
+}
+
+@MainActor @Test func startStopWritesFileWithLines() async throws {
+    let (c, _, _, _, _, dir) = make(
+        me: [Segment(track: .me, start: 1, text: "hello", isFinal: true)],
+        others: [Segment(track: .others, start: 3, text: "hi there", isFinal: true)])
+    await c.start(title: "Weekly sync")
+    guard case .recording = c.state else { Issue.record("not recording: \(c.state) \(c.error ?? "")"); return }
+    await c.stop()
+    #expect(c.state == .idle)
+    let files = mdFiles(dir)
+    #expect(files.count == 1)
+    let s = try String(contentsOf: files[0], encoding: .utf8)
+    #expect(s.contains("status: final"))
+    #expect(s.contains("[00:00:01] Me: hello"))
+    #expect(s.contains("[00:00:03] Others: hi there"))
+    #expect(c.lines.count == 2)
+}
+
+@MainActor @Test func stopWithNoSpeechWritesValidFile() async throws {
+    let (c, _, _, _, _, dir) = make()
+    await c.start(title: nil)
+    await c.stop()
+    let s = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(s.hasPrefix("---\n"))
+    #expect(s.contains("status: final"))
+    #expect(!s.contains("] "))
+}
+
+@MainActor @Test func audioDeletedUnlessKeepAudio() async throws {
+    let (c1, me1, _, _, _, dir1) = make(keepAudio: false)
+    await c1.start(title: "a")
+    me1.sendSecond()
+    await c1.stop()
+    #expect(cafFiles(dir1).isEmpty)
+
+    let (c2, me2, _, _, _, dir2) = make(keepAudio: true)
+    await c2.start(title: "b")
+    me2.sendSecond()
+    await c2.stop()
+    #expect(cafFiles(dir2).count == 2)
+}
+
+@MainActor @Test func audioIsFedToTranscriber() async throws {
+    let (c, me, _, meT, _, _) = make()
+    await c.start(title: "a")
+    me.sendSecond()
+    me.sendSecond()
+    await c.stop()
+    #expect(await meT.fed >= 2)
+}
+
+@MainActor @Test func writeFailureSurfacesError() async throws {
+    let dir = tmpDir()
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+    let (c, me, _, _, _, _) = make(folder: dir)
+    await c.start(title: "a")
+    #expect(c.state == .idle)
+    #expect(c.error != nil)
+    #expect(me.started == false)
+}
+
+@MainActor @Test func micDeviceChangeRestartsMicCapture() async throws {
+    let (c, me, _, meT, _, dir) = make()
+    await c.start(title: "a")
+    me.restartCont.yield()
+    await meT.emit(Segment(track: .me, start: 2, text: "still here", isFinal: true))
+    await c.stop()
+    guard case .idle = c.state else { Issue.record("state \(c.state)"); return }
+    #expect(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("Me: still here"))
+}
+
+@MainActor @Test func systemWideTapNotedInFile() async throws {
+    let (c, _, _, _, _, dir) = make(systemWide: true)
+    await c.start(title: "a")
+    await c.stop()
+    #expect(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains(#"app: "system audio""#))
+}
+
+@MainActor @Test func titleDefaultsToMeeting() async throws {
+    let (c, _, _, _, _, dir) = make()
+    await c.start(title: nil)
+    await c.stop()
+    #expect(mdFiles(dir)[0].lastPathComponent.hasSuffix("-meeting.md"))
+}
+
+@MainActor @Test func pendingShownNotWritten() async throws {
+    let (c, _, _, _, othersT, dir) = make()
+    await c.start(title: "a")
+    await othersT.emit(Segment(track: .others, start: 1, text: "half a sen", isFinal: false))
+    try await Task.sleep(nanoseconds: 50_000_000)
+    #expect(c.pending.map(\.text) == ["half a sen"])
+    await c.stop()
+    #expect(!(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("half a sen")))
+}

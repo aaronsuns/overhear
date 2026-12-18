@@ -7,7 +7,10 @@ public protocol CaptureSource: AnyObject, Sendable {
     var buffers: AsyncStream<AVAudioPCMBuffer> { get }
     /// Yields each time the source restarted itself (for example after a device change).
     var restarts: AsyncStream<Void> { get }
+    /// True when recording all system audio rather than one app's.
+    var isSystemWide: Bool { get }
     func start() throws
+    /// Stops capture and ends `buffers`. A source is used for one recording only.
     func stop()
 }
 

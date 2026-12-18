@@ -6,6 +6,7 @@ import Foundation
 /// default changes (headset plugged in or out), the source restarts on the new device.
 public final class MicSource: CaptureSource, @unchecked Sendable {
     public let deviceUID: String?
+    public let isSystemWide = false
     public let buffers: AsyncStream<AVAudioPCMBuffer>
     public let restarts: AsyncStream<Void>
     private let continuation: AsyncStream<AVAudioPCMBuffer>.Continuation
@@ -37,6 +38,8 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         observer = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        continuation.finish()
+        restartContinuation.finish()
     }
 
     private func restart() {
