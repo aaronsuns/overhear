@@ -1,0 +1,91 @@
+import Foundation
+
+/// User settings. Every key falls back to its default when missing from the file,
+/// so older or hand-edited settings files keep working.
+public struct Settings: Codable, Equatable, Sendable {
+    public var outputFolder: URL
+    public var myName: String
+    /// Core Audio UID of the microphone; nil means the system default input.
+    public var micDeviceUID: String?
+    public var meetingAppBundleIDs: [String]
+    public var keepAudio: Bool
+    public var asrModel: String
+
+    public init(
+        outputFolder: URL,
+        myName: String,
+        micDeviceUID: String?,
+        meetingAppBundleIDs: [String],
+        keepAudio: Bool,
+        asrModel: String
+    ) {
+        self.outputFolder = outputFolder
+        self.myName = myName
+        self.micDeviceUID = micDeviceUID
+        self.meetingAppBundleIDs = meetingAppBundleIDs
+        self.keepAudio = keepAudio
+        self.asrModel = asrModel
+    }
+
+    public static let `default` = Settings(
+        outputFolder: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Documents/overhear", isDirectory: true),
+        myName: "Me",
+        micDeviceUID: nil,
+        meetingAppBundleIDs: ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"],
+        keepAudio: false,
+        asrModel: "parakeet-tdt-0.6b-v3"
+    )
+
+    private enum CodingKeys: String, CodingKey {
+        case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Settings.default
+        if let path = try c.decodeIfPresent(String.self, forKey: .outputFolder) {
+            outputFolder = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+        } else {
+            outputFolder = d.outputFolder
+        }
+        myName = try c.decodeIfPresent(String.self, forKey: .myName) ?? d.myName
+        micDeviceUID = try c.decodeIfPresent(String.self, forKey: .micDeviceUID)
+        meetingAppBundleIDs = try c.decodeIfPresent([String].self, forKey: .meetingAppBundleIDs) ?? d.meetingAppBundleIDs
+        keepAudio = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) ?? d.keepAudio
+        asrModel = try c.decodeIfPresent(String.self, forKey: .asrModel) ?? d.asrModel
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(outputFolder.path, forKey: .outputFolder)
+        try c.encode(myName, forKey: .myName)
+        try c.encodeIfPresent(micDeviceUID, forKey: .micDeviceUID)
+        try c.encode(meetingAppBundleIDs, forKey: .meetingAppBundleIDs)
+        try c.encode(keepAudio, forKey: .keepAudio)
+        try c.encode(asrModel, forKey: .asrModel)
+    }
+}
+
+public enum SettingsStore {
+    public static var defaultURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/overhear/settings.json")
+    }
+
+    /// Loads settings; a missing or unreadable file gives the defaults.
+    public static func load(from url: URL = defaultURL) -> Settings {
+        guard let data = try? Data(contentsOf: url),
+              let s = try? JSONDecoder().decode(Settings.self, from: data)
+        else { return .default }
+        return s
+    }
+
+    public static func save(_ settings: Settings, to url: URL = defaultURL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(settings).write(to: url, options: .atomic)
+    }
+}

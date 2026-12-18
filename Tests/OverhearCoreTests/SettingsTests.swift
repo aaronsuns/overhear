@@ -1,0 +1,47 @@
+import Foundation
+import Testing
+@testable import OverhearCore
+
+private func tmpDir() -> URL {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("overhear-tests-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+    return u
+}
+
+private func fileWith(_ s: String) -> URL {
+    let u = tmpDir().appendingPathComponent("settings.json")
+    try! s.write(to: u, atomically: true, encoding: .utf8)
+    return u
+}
+
+@Test func missingFileGivesDefaults() {
+    #expect(SettingsStore.load(from: tmpDir().appendingPathComponent("none.json")) == .default)
+}
+
+@Test func partialFileKeepsOtherDefaults() {
+    let s = SettingsStore.load(from: fileWith(#"{"myName":"Sam"}"#))
+    #expect(s.myName == "Sam")
+    #expect(s.keepAudio == false)
+    #expect(s.outputFolder == Settings.default.outputFolder)
+}
+
+@Test func corruptFileGivesDefaults() {
+    #expect(SettingsStore.load(from: fileWith("{not json")) == .default)
+}
+
+@Test func roundTrip() throws {
+    let u = tmpDir().appendingPathComponent("sub/settings.json")
+    var s = Settings.default
+    s.keepAudio = true
+    try SettingsStore.save(s, to: u)
+    #expect(SettingsStore.load(from: u) == s)
+}
+
+@Test func defaultValues() {
+    let d = Settings.default
+    #expect(d.outputFolder.path.hasSuffix("/Documents/overhear"))
+    #expect(d.myName == "Me")
+    #expect(d.micDeviceUID == nil)
+    #expect(d.meetingAppBundleIDs == ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"])
+    #expect(d.asrModel == "parakeet-tdt-0.6b-v3")
+}
