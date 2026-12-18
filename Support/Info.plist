@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.aaronsuns.overhear</string>
+	<key>CFBundleName</key>
+	<string>overhear</string>
+	<key>CFBundleDisplayName</key>
+	<string>overhear</string>
+	<key>CFBundleExecutable</key>
+	<string>overhear</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.4</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>overhear records your microphone to transcribe what you say in meetings. Audio stays on this Mac.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>overhear records the meeting app's audio to transcribe the other participants. Audio stays on this Mac.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

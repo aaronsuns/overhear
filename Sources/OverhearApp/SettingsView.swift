@@ -1,0 +1,55 @@
+import AppKit
+import OverhearAudio
+import SwiftUI
+
+public struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @State private var appsText = ""
+
+    public init(model: AppModel) { self.model = model }
+
+    public var body: some View {
+        Form {
+            Section("Transcripts") {
+                HStack {
+                    Text(model.settings.outputFolder.path).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Choose…", action: chooseFolder)
+                }
+                Toggle("Keep the audio recordings", isOn: $model.settings.keepAudio)
+            }
+            Section("You") {
+                TextField("Your name in transcripts", text: $model.settings.myName)
+                Picker("Microphone", selection: $model.settings.micDeviceUID) {
+                    Text("System default").tag(String?.none)
+                    ForEach(MicSource.inputDevices(), id: \.uid) { d in Text(d.name).tag(String?.some(d.uid)) }
+                }
+                Text("Use the same microphone as in your meeting app. Headphones avoid echo.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Meeting apps") {
+                TextEditor(text: $appsText)
+                    .font(.body.monospaced())
+                    .frame(height: 70)
+                    .onChange(of: appsText) {
+                        model.settings.meetingAppBundleIDs = appsText.split(whereSeparator: \.isNewline)
+                            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    }
+                Text("One bundle ID per line. If none is running, overhear records all system audio.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .onAppear { appsText = model.settings.meetingAppBundleIDs.joined(separator: "\n") }
+    }
+
+    private func chooseFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.directoryURL = model.settings.outputFolder
+        if p.runModal() == .OK, let u = p.url { model.settings.outputFolder = u }
+    }
+}

@@ -76,10 +76,12 @@ public final class MeetingController: ObservableObject {
             let url = MeetingFile.url(in: settings.outputFolder, info: meetingInfo)
             let w = try MarkdownWriter(url: url, info: meetingInfo)
 
-            try src.others.start()
+            // Starting capture can wait on a macOS permission dialog; keep the UI responsive.
+            let others = src.others, me = src.me
+            try await Task.detached { try others.start() }.value
             if src.others.isSystemWide { meetingInfo.app = "system audio" }
             do {
-                try src.me.start()
+                try await Task.detached { try me.start() }.value
             } catch {
                 src.others.stop()
                 throw error
