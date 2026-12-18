@@ -99,9 +99,11 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         guard let format = AVAudioFormat(streamDescription: &asbd) else {
             throw CaptureError.coreAudio("Reading the microphone format", -1)
         }
+        let live = LiveFormat(asbd)
         let cont = continuation
-        try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, dev, ioQueue) { _, input, _, _, _ in
-            if input.pointee.mNumberBuffers > 0, let b = copyBuffer(input, format: format) { cont.yield(b) }
+        try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, dev, ioQueue) { _, input, inputTime, _, _ in
+            if input.pointee.mNumberBuffers > 0, let f = live.format(for: input, at: inputTime),
+               let b = copyBuffer(input, format: f) { cont.yield(b) }
         }, "Opening the microphone")
         let st = AudioDeviceStart(dev, procID)
         if st != noErr {

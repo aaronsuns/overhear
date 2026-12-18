@@ -119,12 +119,14 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
             let devRate: Float64 = CA.value(aggregateID, kAudioDevicePropertyNominalSampleRate, default: 0)
             rates = "tap \(asbd.mSampleRate) Hz, device \(devRate) Hz"
             asbd = CaptureFormat.effective(tap: asbd, deviceRate: devRate)
-            guard let format = AVAudioFormat(streamDescription: &asbd) else {
+            guard AVAudioFormat(streamDescription: &asbd) != nil else {
                 throw CaptureError.coreAudio("Reading the tap format", -1)
             }
+            let live = LiveFormat(asbd)
             let cont = continuation
-            try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, input, _, _, _ in
-                if let b = copyBuffer(input, format: format) { cont.yield(b) }
+            try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, input, inputTime, _, _ in
+                if let format = live.format(for: input, at: inputTime),
+                   let b = copyBuffer(input, format: format) { cont.yield(b) }
             }, "Starting the capture")
             try CA.check(AudioDeviceStart(aggregateID, procID), "Starting the capture device")
         } catch {

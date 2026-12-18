@@ -12,13 +12,15 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
     let cont: AsyncStream<AVAudioPCMBuffer>.Continuation
     let restartCont: AsyncStream<Void>.Continuation
     let isSystemWide: Bool
+    let log: EventLog?
     var started = false
-    init(systemWide: Bool = false) {
+    init(systemWide: Bool = false, log: EventLog? = nil) {
         isSystemWide = systemWide
+        self.log = log
         (buffers, cont) = AsyncStream.makeStream()
         (restarts, restartCont) = AsyncStream.makeStream()
     }
-    func start() throws { started = true }
+    func start() throws { started = true; log?.add("source") }
     func stop() { started = false; cont.finish(); restartCont.finish() }
     func sendSecond() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
@@ -28,16 +30,29 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
     }
 }
 
+/// Records the order of start events across fakes.
+final class EventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String] = []
+    func add(_ s: String) { lock.lock(); items.append(s); lock.unlock() }
+    func take() -> [String] { lock.lock(); defer { items = []; lock.unlock() }; return items }
+}
+
 actor FakeTranscriber: Transcriber {
     nonisolated let segments: AsyncStream<Segment>
     private let cont: AsyncStream<Segment>.Continuation
     private let script: [Segment]
     private(set) var fed = 0
-    init(_ script: [Segment]) {
+    private let log: EventLog?
+    init(_ script: [Segment], log: EventLog? = nil) {
         self.script = script
+        self.log = log
         (segments, cont) = AsyncStream.makeStream()
     }
-    func start(track: Track, meetingStart: Date) async throws { for s in script { cont.yield(s) } }
+    func start(track: Track, meetingStart: Date) async throws {
+        log?.add("transcriber")
+        for s in script { cont.yield(s) }
+    }
     func feed(_ buffer: AVAudioPCMBuffer) async { fed += 1 }
     func emit(_ s: Segment) { cont.yield(s) }
     func finish() async throws { cont.finish() }
@@ -52,13 +67,13 @@ private func tmpDir() -> URL {
 @MainActor
 private func make(
     folder: URL = tmpDir(), keepAudio: Bool = false, systemWide: Bool = false,
-    me: [Segment] = [], others: [Segment] = []
+    me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil
 ) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
     var s = Settings.default
     s.outputFolder = folder
     s.keepAudio = keepAudio
-    let meSrc = FakeSource(), othersSrc = FakeSource(systemWide: systemWide)
-    let meT = FakeTranscriber(me), othersT = FakeTranscriber(others)
+    let meSrc = FakeSource(log: log), othersSrc = FakeSource(systemWide: systemWide, log: log)
+    let meT = FakeTranscriber(me, log: log), othersT = FakeTranscriber(others, log: log)
     let c = MeetingController(
         settings: s,
         makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
@@ -170,4 +185,14 @@ private func cafFiles(_ dir: URL) -> [URL] {
     #expect(c.pending.map(\.text) == ["half a sen"])
     await c.stop()
     #expect(!(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("half a sen")))
+}
+
+@MainActor @Test func transcribersReadyBeforeCaptureStarts() async throws {
+    let log = EventLog()
+    let (c, _, _, _, _, _) = make(log: log)
+    await c.start(title: "a")
+    await c.stop()
+    let events = log.take()
+    // Models load while nothing is captured, so no audio queues up and both clocks start together.
+    #expect(events == ["transcriber", "transcriber", "source", "source"])
 }

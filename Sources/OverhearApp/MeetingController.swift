@@ -76,6 +76,16 @@ public final class MeetingController: ObservableObject {
             let url = MeetingFile.url(in: settings.outputFolder, info: meetingInfo)
             let w = try MarkdownWriter(url: url, info: meetingInfo)
 
+            // Load the speech models first: audio captured while they load would queue up and
+            // shift that track's clock. Both tracks' time 0 is the moment capture starts.
+            var ready: [(Track, any CaptureSource, any Transcriber)] = []
+            for (track, source) in [(Track.me, src.me), (Track.others, src.others)] {
+                ready.append((track, source, try await makeTranscriber(track)))
+            }
+            let captureStart = now()
+            for (track, _, t) in ready { try await t.start(track: track, meetingStart: captureStart) }
+            meetingInfo.start = captureStart
+
             // Starting capture can wait on a macOS permission dialog; keep the UI responsive.
             let others = src.others, me = src.me
             try await Task.detached { try others.start() }.value
@@ -92,9 +102,7 @@ public final class MeetingController: ObservableObject {
 
             let stem = url.deletingPathExtension().lastPathComponent
             let audioDir = settings.outputFolder.appendingPathComponent("audio", isDirectory: true)
-            for (track, source) in [(Track.me, src.me), (Track.others, src.others)] {
-                let t = try await makeTranscriber(track)
-                try await t.start(track: track, meetingStart: start)
+            for (track, source, t) in ready {
                 transcribers[track] = t
                 let file = try TrackFile(url: audioDir.appendingPathComponent("\(stem)-\(track.rawValue).caf"))
                 trackFiles.append(file)
