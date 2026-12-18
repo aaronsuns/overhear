@@ -135,17 +135,29 @@ Aaron picked A on 2026-12-18: Mac only is fine; low load during calls matters.
 - Batch ASR and diarization over the full recording, at background priority. This
   gives the best transcript and stable speaker labels; it replaces the live transcript
   in the file (the live version is not kept separately).
-- **Known voices:** a local voice library (speaker embeddings + name, in Application
-  Support). Speakers matching a known voice get that name. The user can name a speaker
-  from the transcript window ("Speaker 2 is Anna"), which saves her voice for next time.
-  Opt-in; the library never leaves the Mac.
+- **Known voices (the main way speakers get names; no LLM needed).** A local voice
+  library: name + speaker embeddings, in Application Support, never leaving the Mac.
+  On by default; can be turned off and cleared.
+  - *Recognise:* every speaker in a meeting (live and in the final pass) is matched
+    against the library. A confident match gets the name; a weaker one is shown as
+    `Anna?` until confirmed.
+  - *Name an unknown voice:* a new voice shows in the live window as "Speaker 2 — new
+    voice" with a short clip to play. The user types a name during or after the meeting;
+    the file is rewritten with the name and the voice is saved.
+  - *Name from samples:* pick a stretch of a speaker in a past meeting, or import an
+    audio clip, and give a name.
+  - *Learn:* each confirmed meeting adds embeddings to that person (capped, keeping a
+    spread of mics and conditions), so recognition improves with use. Rename, merge two
+    entries, and delete a person are supported.
+  - Matching thresholds are tuned on real meetings in milestone 3.
 - Audio files: deleted after the final pass by default; setting to keep them (with a
   retention period).
 
-### Naming providers (optional, pluggable)
+### Naming providers (optional extra, later milestone)
 
-Given the transcript, attendee list and known names, map remaining "Speaker N" labels to
-names. The user chooses one:
+Off by default, and not needed for the main flow: the voice library and manual naming
+cover it. For voices still unnamed after that, a provider can guess from the transcript
+and attendee list. The user chooses one:
 
 - **None** (default): labels stay Speaker N unless the voice is known.
 - **OpenAI-compatible endpoint**: any server speaking that API, including local ones
@@ -192,8 +204,9 @@ others may need their consent where the user lives.
 
 1. Manual start/stop; both tracks recorded; live transcript window; Markdown file.
 2. Built-in meeting detection; notifications; menu-bar indicator.
-3. Speaker separation live + final pass.
-4. Voice library; naming providers.
+3. Speaker separation live + final pass; voice library with recognition and manual
+   naming (live window and after the meeting).
+4. Optional naming providers.
 5. Packaging, README, licences, release workflow; open-source when ready.
 
 ## Calls made after the builder check (author's calls, correctable)
