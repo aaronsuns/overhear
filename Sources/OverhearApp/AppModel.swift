@@ -34,7 +34,7 @@ public final class AppModel: ObservableObject {
                         others: ProcessTapSource(bundleIDs: current.meetingAppBundleIDs),
                         app: bundle.map(Self.appName) ?? "system audio")
             },
-            makeTranscriber: { _ in ParakeetTranscriber(models: try await loader.load()) },
+            makeTranscriber: { _ in NemotronTranscriber(engine: try await loader.load()) },
             version: Self.version)
         loader.onProgress = { [weak self] p in self?.modelProgress = p }
     }
@@ -58,15 +58,15 @@ public final class AppModel: ObservableObject {
 @MainActor
 final class ModelLoader {
     var onProgress: (@MainActor @Sendable (Double?) -> Void)?
-    private var task: Task<AsrModels, Error>?
+    private var task: Task<NemotronModel, Error>?
 
-    func load() async throws -> AsrModels {
+    func load() async throws -> NemotronModel {
         if let t = task { return try await t.value }
         let report = onProgress
         let t = Task { @MainActor in
             report?(0)
             defer { report?(nil) }
-            return try await ModelStore.loadParakeetV3 { p in
+            return try await ModelStore.loadNemotronStreaming { p in
                 Task { @MainActor in report?(p) }
             }
         }

@@ -34,7 +34,7 @@ public struct Settings: Codable, Equatable, Sendable {
         micDeviceUID: nil,
         meetingAppBundleIDs: ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"],
         keepAudio: false,
-        asrModel: "parakeet-tdt-0.6b-v3"
+        asrModel: "nemotron-unified-0.6b"
     )
 
     private enum CodingKeys: String, CodingKey {

@@ -43,5 +43,5 @@ private func fileWith(_ s: String) -> URL {
     #expect(d.myName == "Me")
     #expect(d.micDeviceUID == nil)
     #expect(d.meetingAppBundleIDs == ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"])
-    #expect(d.asrModel == "parakeet-tdt-0.6b-v3")
+    #expect(d.asrModel == "nemotron-unified-0.6b")
 }
