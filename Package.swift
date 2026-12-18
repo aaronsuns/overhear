@@ -20,7 +20,7 @@ let package = Package(
         ]),
         .target(name: "OverhearApp", dependencies: ["OverhearCore", "OverhearAudio", "OverhearASR"]),
         .executableTarget(name: "Overhear", dependencies: ["OverhearApp"]),
-        .executableTarget(name: "overhear-probe", dependencies: ["OverhearAudio"]),
+        .executableTarget(name: "overhear-probe", dependencies: ["OverhearAudio", "OverhearASR"]),
         .testTarget(name: "OverhearCoreTests", dependencies: ["OverhearCore"]),
         .testTarget(name: "OverhearAudioTests", dependencies: ["OverhearAudio"]),
         .testTarget(name: "OverhearASRTests", dependencies: ["OverhearASR", "OverhearCore"]),

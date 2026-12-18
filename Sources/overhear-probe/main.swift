@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import OverhearASR
 import OverhearAudio
 
 // Manual check of audio capture: records the meeting app (or all system audio) and the
@@ -7,6 +8,19 @@ import OverhearAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe transcribe <file>: runs the live model over a recorded file.
+if args.count == 3, args[1] == "transcribe" {
+    let f = try AVAudioFile(forReading: URL(fileURLWithPath: args[2]))
+    let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length))!
+    try f.read(into: b)
+    let t = NemotronTranscriber(engine: try await ModelStore.loadNemotronStreaming { _ in })
+    try await t.start(track: .others, meetingStart: Date())
+    let printer = Task { for await s in t.segments where s.isFinal { print(TranscriptLine(start: s.start, speaker: "-", text: s.text).rendered()) } }
+    await t.feed(Resampler().to16kMono(b))
+    try await t.finish()
+    await printer.value
+    exit(0)
+}
 guard args.count >= 3, args[1] == "record", let seconds = Double(args[2]) else {
     print("usage: overhear-probe record <seconds> [bundle-id ...]")
     exit(2)
