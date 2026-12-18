@@ -32,7 +32,7 @@ final class Track: @unchecked Sendable {
 }
 
 let others = ProcessTapSource(bundleIDs: ids)
-let mic = MicSource(deviceUID: nil)
+let mic = MicSource(deviceUID: nil, followBundleIDs: ids)
 let tOthers = try Track("others")
 let tMe = try Track("me")
 do {
@@ -43,13 +43,15 @@ do {
     exit(1)
 }
 print(others.isSystemWide ? "tapping all system audio" : "tapping meeting app")
+for d in AudioProcesses.describe(bundleIDs: ids) { print("  process: \(d)") }
+print("  tap device: \(others.outputDeviceUID ?? "none")")
 Task { for await b in others.buffers { tOthers.take(b) } }
 Task { for await b in mic.buffers { tMe.take(b) } }
 
 func db(_ v: Float) -> String { v <= 0 ? "-inf" : String(format: "%.0f", 20 * log10(v)) }
 for s in 1...Int(seconds) {
     try await Task.sleep(nanoseconds: 1_000_000_000)
-    print("\(s)s  others \(db(tOthers.peak)) dBFS   me \(db(tMe.peak)) dBFS")
+    print("\(s)s  others \(db(tOthers.peak)) dBFS   me \(db(tMe.peak)) dBFS   [tap: \(others.outputDeviceUID ?? "-") mic: \(mic.currentUID ?? "default")]")
     tOthers.peak = 0
     tMe.peak = 0
 }

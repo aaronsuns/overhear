@@ -30,7 +30,7 @@ public final class AppModel: ObservableObject {
             makeSources: {
                 let current = SettingsStore.load()
                 let bundle = AudioProcesses.runningMeetingApp(bundleIDs: current.meetingAppBundleIDs)
-                return (me: MicSource(deviceUID: current.micDeviceUID),
+                return (me: MicSource(deviceUID: current.micDeviceUID, followBundleIDs: current.meetingAppBundleIDs),
                         others: ProcessTapSource(bundleIDs: current.meetingAppBundleIDs),
                         app: bundle.map(Self.appName) ?? "system audio")
             },

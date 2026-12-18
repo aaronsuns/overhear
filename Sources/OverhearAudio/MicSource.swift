@@ -2,10 +2,17 @@ import AVFoundation
 import CoreAudio
 import Foundation
 
-/// Records the user's microphone. `deviceUID` nil means the system default input; when that
-/// default changes (headset plugged in or out), the source restarts on the new device.
+/// Records the user's microphone.
+///
+/// With a `deviceUID` it records that device. Without one it follows the meeting app: the
+/// mic the app records from (checked every 2 s), else the system default input. When the
+/// device changes (headset plugged in or out), the source restarts on the new device.
 public final class MicSource: CaptureSource, @unchecked Sendable {
     public let deviceUID: String?
+    public let followBundleIDs: [String]
+    /// The device being recorded, nil = system default (for diagnostics).
+    public private(set) var currentUID: String?
+    private var timer: DispatchSourceTimer?
     public let isSystemWide = false
     public let buffers: AsyncStream<AVAudioPCMBuffer>
     public let restarts: AsyncStream<Void>
@@ -15,15 +22,27 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
     private var observer: NSObjectProtocol?
     private var running = false
 
-    public init(deviceUID: String?) {
+    public init(deviceUID: String?, followBundleIDs: [String] = []) {
         self.deviceUID = deviceUID
+        self.followBundleIDs = followBundleIDs
+        currentUID = deviceUID
         (buffers, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(500))
         (restarts, restartContinuation) = AsyncStream.makeStream()
     }
 
     public func start() throws {
+        if deviceUID == nil, !followBundleIDs.isEmpty {
+            currentUID = AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
+        }
         try startEngine()
         running = true
+        if deviceUID == nil, !followBundleIDs.isEmpty {
+            let t = DispatchSource.makeTimerSource(queue: .main)
+            t.schedule(deadline: .now() + 2, repeating: 2)
+            t.setEventHandler { [weak self] in self?.follow() }
+            t.resume()
+            timer = t
+        }
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main
         ) { [weak self] note in
@@ -33,6 +52,8 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
     }
 
     public func stop() {
+        timer?.cancel()
+        timer = nil
         running = false
         if let o = observer { NotificationCenter.default.removeObserver(o) }
         observer = nil
@@ -54,9 +75,19 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         }
     }
 
+    private func follow() {
+        guard running else { return }
+        let observed = AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
+        guard let next = DeviceFollower.nextDevice(current: currentUID, observed: observed,
+                                                   fallback: CA.defaultInputDeviceUID())
+        else { return }
+        currentUID = next
+        restart()
+    }
+
     private func startEngine() throws {
         let input = engine.inputNode
-        if let uid = deviceUID, let dev = Self.deviceID(forUID: uid), let unit = input.audioUnit {
+        if let uid = currentUID, let dev = Self.deviceID(forUID: uid), let unit = input.audioUnit {
             var d = dev
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                  &d, UInt32(MemoryLayout<AudioDeviceID>.size))

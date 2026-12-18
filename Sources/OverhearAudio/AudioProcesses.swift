@@ -32,6 +32,34 @@ public enum AudioProcesses {
         return bundleIDs.first { id in present.contains { $0 == id || $0.hasPrefix(id + ".") } }
     }
 
+    /// "pid bundle-id" for each audio process of the given apps, for diagnostics.
+    public static func describe(bundleIDs: [String]) -> [String] {
+        all().filter { p in bundleIDs.contains { p.bundleID == $0 || p.bundleID.hasPrefix($0 + ".") } }
+            .map { "\($0.pid) \($0.bundleID)" }
+    }
+
+    /// UID of the output device the first of these processes that is playing audio plays to.
+    static func outputDeviceUID(of objects: [AudioObjectID]) -> String? {
+        deviceUID(of: objects, scope: kAudioObjectPropertyScopeOutput)
+    }
+
+    /// UID of the input device the first of these processes that is recording records from.
+    static func inputDeviceUID(of objects: [AudioObjectID]) -> String? {
+        deviceUID(of: objects, scope: kAudioObjectPropertyScopeInput)
+    }
+
+    private static func deviceUID(of objects: [AudioObjectID], scope: AudioObjectPropertyScope) -> String? {
+        for obj in objects {
+            var addr = CA.address(kAudioProcessPropertyDevices, scope: scope)
+            var size: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(obj, &addr, 0, nil, &size) == noErr, size > 0 else { continue }
+            var devs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+            guard AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &devs) == noErr else { continue }
+            if let uid = devs.lazy.compactMap({ CA.string($0, kAudioDevicePropertyDeviceUID) }).first { return uid }
+        }
+        return nil
+    }
+
     /// Our own audio process object, if Core Audio knows it.
     static func ownObject() -> AudioObjectID? {
         var pid = getpid()
@@ -80,6 +108,13 @@ enum CA {
 
     static func check(_ st: OSStatus, _ what: String) throws {
         if st != noErr { throw CaptureError.coreAudio(what, st) }
+    }
+
+    static func defaultInputDeviceUID() -> String? {
+        let dev: AudioObjectID = value(AudioObjectID(kAudioObjectSystemObject),
+                                       kAudioHardwarePropertyDefaultInputDevice,
+                                       default: AudioObjectID(kAudioObjectUnknown))
+        return dev == kAudioObjectUnknown ? nil : string(dev, kAudioDevicePropertyDeviceUID)
     }
 
     static func defaultOutputDeviceUID() -> String? {

@@ -21,10 +21,10 @@ public struct SettingsView: View {
             Section("You") {
                 TextField("Your name in transcripts", text: $model.settings.myName)
                 Picker("Microphone", selection: $model.settings.micDeviceUID) {
-                    Text("System default").tag(String?.none)
+                    Text("Same as the meeting app").tag(String?.none)
                     ForEach(MicSource.inputDevices(), id: \.uid) { d in Text(d.name).tag(String?.some(d.uid)) }
                 }
-                Text("Use the same microphone as in your meeting app. Headphones avoid echo.")
+                Text("By default overhear uses the microphone your meeting app uses. Headphones avoid echo.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Meeting apps") {
