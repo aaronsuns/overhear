@@ -10,6 +10,9 @@ import Foundation
 public final class MicSource: CaptureSource, @unchecked Sendable {
     public let deviceUID: String?
     public let followBundleIDs: [String]
+    /// The last error from (re)starting capture (for diagnostics).
+    public private(set) var lastError: String?
+    public private(set) var lastFormat: String?
     /// The device being recorded, nil = system default (for diagnostics).
     public private(set) var currentUID: String?
     private var timer: DispatchSourceTimer?
@@ -69,9 +72,10 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         engine = AVAudioEngine()
         do {
             try startEngine()
+            lastError = nil
             restartContinuation.yield()
         } catch {
-            // Try again on the next configuration change; nothing else to do here.
+            lastError = "\(error)"
         }
     }
 
@@ -93,6 +97,7 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
                                  &d, UInt32(MemoryLayout<AudioDeviceID>.size))
         }
         let format = input.outputFormat(forBus: 0)
+        lastFormat = "\(format.sampleRate) Hz \(format.channelCount) ch"
         guard format.channelCount > 0, format.sampleRate > 0 else { throw CaptureError.noInputDevice }
         let cont = continuation
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in

@@ -14,6 +14,8 @@ import Foundation
 public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
     public let bundleIDs: [String]
     public private(set) var isSystemWide = false
+    /// Tap format rate and the capture device's actual rate (for diagnostics).
+    public private(set) var rates: String?
     /// The output device the tap runs on (for diagnostics).
     public private(set) var outputDeviceUID: String?
     public let buffers: AsyncStream<AVAudioPCMBuffer>
@@ -114,6 +116,9 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
         do {
             try CA.check(AudioHardwareCreateAggregateDevice(agg as CFDictionary, &aggregateID), "Creating the capture device")
             var asbd: AudioStreamBasicDescription = CA.value(tapID, kAudioTapPropertyFormat, default: AudioStreamBasicDescription())
+            let devRate: Float64 = CA.value(aggregateID, kAudioDevicePropertyNominalSampleRate, default: 0)
+            rates = "tap \(asbd.mSampleRate) Hz, device \(devRate) Hz"
+            asbd = CaptureFormat.effective(tap: asbd, deviceRate: devRate)
             guard let format = AVAudioFormat(streamDescription: &asbd) else {
                 throw CaptureError.coreAudio("Reading the tap format", -1)
             }

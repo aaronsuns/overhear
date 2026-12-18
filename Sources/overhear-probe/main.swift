@@ -18,11 +18,13 @@ final class Track: @unchecked Sendable {
     let file: TrackFile
     let resampler = Resampler()
     var peak: Float = 0
+    var rawFrames = 0
     init(_ name: String) throws {
         self.name = name
         file = try TrackFile(url: URL(fileURLWithPath: "probe-\(name).caf"))
     }
     func take(_ b: AVAudioPCMBuffer) {
+        rawFrames += Int(b.frameLength)
         let m = resampler.to16kMono(b)
         try? file.write(m)
         if let p = m.floatChannelData?[0] {
@@ -51,7 +53,9 @@ Task { for await b in mic.buffers { tMe.take(b) } }
 func db(_ v: Float) -> String { v <= 0 ? "-inf" : String(format: "%.0f", 20 * log10(v)) }
 for s in 1...Int(seconds) {
     try await Task.sleep(nanoseconds: 1_000_000_000)
-    print("\(s)s  others \(db(tOthers.peak)) dBFS   me \(db(tMe.peak)) dBFS   [tap: \(others.outputDeviceUID ?? "-") mic: \(mic.currentUID ?? "default")]")
+    print("\(s)s  others \(db(tOthers.peak)) dBFS \(tOthers.rawFrames) fr/s   me \(db(tMe.peak)) dBFS \(tMe.rawFrames) fr/s   [\(others.rates ?? "-") | mic \(mic.currentUID ?? "default") \(mic.lastFormat ?? "-") \(mic.lastError ?? "")]")
+    tOthers.rawFrames = 0
+    tMe.rawFrames = 0
     tOthers.peak = 0
     tMe.peak = 0
 }
