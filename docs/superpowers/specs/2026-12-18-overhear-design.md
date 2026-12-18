@@ -150,6 +150,17 @@ Aaron picked A on 2026-12-18: Mac only is fine; low load during calls matters.
     spread of mics and conditions), so recognition improves with use. Rename, merge two
     entries, and delete a person are supported.
   - Matching thresholds are tuned on real meetings in milestone 3.
+  - *Learn from a reference transcript:* the user can import, or drop into a watched
+    folder, a speaker-labelled transcript of the same meeting (WebVTT with speaker tags,
+    as Teams and Zoom export). overhear aligns it with its own recording by time and
+    text, assigns names to the matching speakers, and adds their embeddings to the
+    library. How the file is obtained is outside the app (by hand, a script, or an AI
+    assistant with access to the meeting service).
+  - *Attendees narrow the match:* when the meeting's attendee list is known (calendar),
+    matching prefers library entries for those people.
+  - **Measure first.** Milestone 3 starts by measuring voice matching on a few real
+    meetings that also have a reference transcript. If accuracy is poor, learning from
+    reference transcripts becomes the main way the library is trained.
 - Audio files: deleted after the final pass by default; setting to keep them (with a
   retention period).
 
@@ -205,7 +216,8 @@ others may need their consent where the user lives.
 1. Manual start/stop; both tracks recorded; live transcript window; Markdown file.
 2. Built-in meeting detection; notifications; menu-bar indicator.
 3. Speaker separation live + final pass; voice library with recognition and manual
-   naming (live window and after the meeting).
+   naming (live window and after the meeting); accuracy measured on real meetings;
+   learning from reference transcripts (WebVTT).
 4. Optional naming providers.
 5. Packaging, README, licences, release workflow; open-source when ready.
 
