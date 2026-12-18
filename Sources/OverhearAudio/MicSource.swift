@@ -4,74 +4,82 @@ import Foundation
 
 /// Records the user's microphone.
 ///
+/// Reads the input device directly through a Core Audio IO proc, input only: it never opens
+/// the device's output side or changes the device's settings, so it cannot disturb the
+/// meeting app on the same headset. (AVAudioEngine opens input and output together; moving it
+/// onto AirPods during a call broke the meeting app's audio.)
+///
 /// With a `deviceUID` it records that device. Without one it follows the meeting app: the
-/// mic the app records from (checked every 2 s), else the system default input. When the
-/// device changes (headset plugged in or out), the source restarts on the new device.
+/// mic the app records from (checked every 2 s), else the system default input.
 public final class MicSource: CaptureSource, @unchecked Sendable {
     public let deviceUID: String?
     public let followBundleIDs: [String]
-    /// The last error from (re)starting capture (for diagnostics).
-    public private(set) var lastError: String?
-    public private(set) var lastFormat: String?
-    /// The device being recorded, nil = system default (for diagnostics).
-    public private(set) var currentUID: String?
-    private var timer: DispatchSourceTimer?
     public let isSystemWide = false
     public let buffers: AsyncStream<AVAudioPCMBuffer>
     public let restarts: AsyncStream<Void>
+    /// The device being recorded (for diagnostics).
+    public private(set) var currentUID: String?
+    /// The last error from (re)starting capture (for diagnostics).
+    public private(set) var lastError: String?
+    public private(set) var lastFormat: String?
+
     private let continuation: AsyncStream<AVAudioPCMBuffer>.Continuation
     private let restartContinuation: AsyncStream<Void>.Continuation
-    private var engine = AVAudioEngine()
-    private var observer: NSObjectProtocol?
-    private var running = false
+    private let ioQueue = DispatchQueue(label: "overhear.mic.io", qos: .userInitiated)
+    private let control = DispatchQueue(label: "overhear.mic.control")
+    private var timer: DispatchSourceTimer?
+    private var deviceID = AudioObjectID(kAudioObjectUnknown)
+    private var procID: AudioDeviceIOProcID?
+    private var rate: Float64 = 0
 
     public init(deviceUID: String?, followBundleIDs: [String] = []) {
         self.deviceUID = deviceUID
         self.followBundleIDs = followBundleIDs
-        currentUID = deviceUID
         (buffers, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(500))
         (restarts, restartContinuation) = AsyncStream.makeStream()
     }
 
     public func start() throws {
-        if deviceUID == nil, !followBundleIDs.isEmpty {
-            currentUID = AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
+        try control.sync {
+            let uid = deviceUID
+                ?? (followBundleIDs.isEmpty ? nil
+                    : AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs)))
+                ?? CA.defaultInputDeviceUID()
+            guard let uid else { throw CaptureError.noInputDevice }
+            try open(uid)
         }
-        try startEngine()
-        running = true
-        if deviceUID == nil, !followBundleIDs.isEmpty {
-            let t = DispatchSource.makeTimerSource(queue: .main)
-            t.schedule(deadline: .now() + 2, repeating: 2)
-            t.setEventHandler { [weak self] in self?.follow() }
-            t.resume()
-            timer = t
-        }
-        observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main
-        ) { [weak self] note in
-            guard let self, self.running, (note.object as? AVAudioEngine) === self.engine else { return }
-            self.restart()
-        }
+        let t = DispatchSource.makeTimerSource(queue: control)
+        t.schedule(deadline: .now() + 2, repeating: 2)
+        t.setEventHandler { [weak self] in self?.check() }
+        t.resume()
+        timer = t
     }
 
     public func stop() {
         timer?.cancel()
         timer = nil
-        running = false
-        if let o = observer { NotificationCenter.default.removeObserver(o) }
-        observer = nil
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        control.sync { close() }
         continuation.finish()
         restartContinuation.finish()
     }
 
-    private func restart() {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        engine = AVAudioEngine()
+    /// On the control queue: follow the meeting app's mic, and reopen if the device's rate changed.
+    private func check() {
+        var target = currentUID
+        if deviceUID == nil {
+            let observed = followBundleIDs.isEmpty ? nil
+                : AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
+            if let next = DeviceFollower.nextDevice(current: currentUID, observed: observed,
+                                                    fallback: CA.defaultInputDeviceUID()) {
+                target = next
+            }
+        }
+        let nowRate: Float64 = deviceID == kAudioObjectUnknown ? 0
+            : CA.value(deviceID, kAudioDevicePropertyNominalSampleRate, default: 0)
+        guard let uid = target, uid != currentUID || nowRate != rate || procID == nil else { return }
+        close()
         do {
-            try startEngine()
+            try open(uid)
             lastError = nil
             restartContinuation.yield()
         } catch {
@@ -79,32 +87,42 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         }
     }
 
-    private func follow() {
-        guard running else { return }
-        let observed = AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
-        guard let next = DeviceFollower.nextDevice(current: currentUID, observed: observed,
-                                                   fallback: CA.defaultInputDeviceUID())
-        else { return }
-        currentUID = next
-        restart()
+    /// On the control queue.
+    private func open(_ uid: String) throws {
+        guard let dev = Self.deviceID(forUID: uid) else { throw CaptureError.noInputDevice }
+        var asbd = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var addr = CA.address(kAudioDevicePropertyStreamFormat, scope: kAudioObjectPropertyScopeInput)
+        try CA.check(AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &asbd), "Reading the microphone format")
+        let nominal: Float64 = CA.value(dev, kAudioDevicePropertyNominalSampleRate, default: 0)
+        asbd = CaptureFormat.effective(tap: asbd, deviceRate: nominal)
+        guard let format = AVAudioFormat(streamDescription: &asbd) else {
+            throw CaptureError.coreAudio("Reading the microphone format", -1)
+        }
+        let cont = continuation
+        try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, dev, ioQueue) { _, input, _, _, _ in
+            if input.pointee.mNumberBuffers > 0, let b = copyBuffer(input, format: format) { cont.yield(b) }
+        }, "Opening the microphone")
+        let st = AudioDeviceStart(dev, procID)
+        if st != noErr {
+            if let p = procID { AudioDeviceDestroyIOProcID(dev, p) }
+            procID = nil
+            throw CaptureError.coreAudio("Starting the microphone", st)
+        }
+        deviceID = dev
+        currentUID = uid
+        rate = nominal
+        lastFormat = "\(format.sampleRate) Hz \(format.channelCount) ch"
     }
 
-    private func startEngine() throws {
-        let input = engine.inputNode
-        if let uid = currentUID, let dev = Self.deviceID(forUID: uid), let unit = input.audioUnit {
-            var d = dev
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                                 &d, UInt32(MemoryLayout<AudioDeviceID>.size))
+    /// On the control queue.
+    private func close() {
+        if deviceID != kAudioObjectUnknown, let p = procID {
+            AudioDeviceStop(deviceID, p)
+            AudioDeviceDestroyIOProcID(deviceID, p)
         }
-        let format = input.outputFormat(forBus: 0)
-        lastFormat = "\(format.sampleRate) Hz \(format.channelCount) ch"
-        guard format.channelCount > 0, format.sampleRate > 0 else { throw CaptureError.noInputDevice }
-        let cont = continuation
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
-            if let copy = copyBuffer(buffer.audioBufferList, format: buffer.format) { cont.yield(copy) }
-        }
-        engine.prepare()
-        try engine.start()
+        procID = nil
+        deviceID = AudioObjectID(kAudioObjectUnknown)
     }
 
     static func deviceID(forUID uid: String) -> AudioDeviceID? {
@@ -131,7 +149,8 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
     }
 
     deinit {
-        stop()
+        timer?.cancel()
+        close()
         continuation.finish()
         restartContinuation.finish()
     }

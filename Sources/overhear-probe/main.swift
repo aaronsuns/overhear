@@ -25,7 +25,9 @@ guard args.count >= 3, args[1] == "record", let seconds = Double(args[2]) else {
     print("usage: overhear-probe record <seconds> [bundle-id ...]")
     exit(2)
 }
-let ids = args.count > 3 ? Array(args[3...]) : ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"]
+let flags = Set(args.filter { $0.hasPrefix("--") })
+let rest = args.dropFirst(3).filter { !$0.hasPrefix("--") }
+let ids = rest.isEmpty ? ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"] : Array(rest)
 
 final class Track: @unchecked Sendable {
     let name: String
@@ -52,8 +54,8 @@ let mic = MicSource(deviceUID: nil, followBundleIDs: ids)
 let tOthers = try Track("others")
 let tMe = try Track("me")
 do {
-    try others.start()
-    try mic.start()
+    if !flags.contains("--no-tap") { try others.start() }
+    if !flags.contains("--no-mic") { try mic.start() }
 } catch {
     print("capture failed: \(error)")
     exit(1)
