@@ -53,3 +53,26 @@ private func rms(_ b: AVAudioPCMBuffer) -> Float {
     #expect(Double(read.length) / read.processingFormat.sampleRate >= 5.9)
     f.close()
 }
+
+/// Waits for a stream to end, or gives up after `seconds`. True if it ended.
+private func ends(_ stream: AsyncStream<Void>, within seconds: Double) async -> Bool {
+    await withTaskGroup(of: Bool.self) { g in
+        g.addTask { for await _ in stream {}; return true }
+        g.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)); return false }
+        let first = await g.next()!
+        g.cancelAll()
+        return first
+    }
+}
+
+@Test func processTapStopEndsRestarts() async {
+    let s = ProcessTapSource(bundleIDs: [])
+    s.stop()
+    #expect(await ends(s.restarts, within: 1))
+}
+
+@Test func micStopEndsRestarts() async {
+    let s = MicSource(deviceUID: nil)
+    s.stop()
+    #expect(await ends(s.restarts, within: 1))
+}

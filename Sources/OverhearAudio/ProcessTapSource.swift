@@ -13,6 +13,7 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
     public let buffers: AsyncStream<AVAudioPCMBuffer>
     public let restarts: AsyncStream<Void>
     private let continuation: AsyncStream<AVAudioPCMBuffer>.Continuation
+    private let restartContinuation: AsyncStream<Void>.Continuation
     private let queue = DispatchQueue(label: "overhear.tap", qos: .userInitiated)
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -22,7 +23,7 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
     public init(bundleIDs: [String]) {
         self.bundleIDs = bundleIDs
         (buffers, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(500))
-        restarts = AsyncStream { _ in }
+        (restarts, restartContinuation) = AsyncStream.makeStream()
     }
 
     public func start() throws {
@@ -83,6 +84,7 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
         continuation.finish()
+        restartContinuation.finish()
     }
 
     deinit {
