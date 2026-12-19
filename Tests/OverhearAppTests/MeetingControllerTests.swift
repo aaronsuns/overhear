@@ -379,11 +379,19 @@ actor FakeTracker: SpeakerTracking {
     private let atFinish: [LiveSpeakerEvent]
     private let slowFinish: Bool
     private(set) var fed = 0
+    private(set) var feeds = 0
+    /// Events to return from the next feeds, one batch per feed.
+    private var script: [[LiveSpeakerEvent]] = []
     init(atFinish: [LiveSpeakerEvent], slowFinish: Bool = false) {
         self.atFinish = atFinish
         self.slowFinish = slowFinish
     }
-    func feed(_ samples: [Float]) async -> [LiveSpeakerEvent] { fed += samples.count; return [] }
+    func then(_ events: [LiveSpeakerEvent]) { script.append(events) }
+    func feed(_ samples: [Float]) async -> [LiveSpeakerEvent] {
+        fed += samples.count
+        feeds += 1
+        return script.isEmpty ? [] : script.removeFirst()
+    }
     func finish() async -> [LiveSpeakerEvent] {
         if slowFinish { try? await Task.sleep(nanoseconds: 60_000_000_000) }
         return atFinish
@@ -392,7 +400,8 @@ actor FakeTracker: SpeakerTracking {
 
 @MainActor
 private func liveMake(tracker: MeetingController.MakeSpeakerTracker?, live: Bool = true,
-                      others: [Segment], finishLimit: Double = 5) -> (MeetingController, FakeSource, URL) {
+                      others: [Segment], finishLimit: Double = 5, clock: Clock? = nil,
+                      othersT: FakeTranscriber? = nil) -> (MeetingController, FakeSource, URL) {
     let dir = tmpDir()
     var s = Settings.default
     s.speakersAfterMeeting = false
@@ -401,14 +410,15 @@ private func liveMake(tracker: MeetingController.MakeSpeakerTracker?, live: Bool
     s.keepAudioDays = 0
     s.audioFolder = dir.appendingPathComponent("recordings", isDirectory: true)
     let meSrc = FakeSource(), othersSrc = FakeSource()
-    let meT = FakeTranscriber([]), othersT = FakeTranscriber(others)
+    let meT = FakeTranscriber([]), othersT = othersT ?? FakeTranscriber(others)
     let c = MeetingController(
         settings: s,
         makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
         makeTranscriber: { track in track == .me ? meT : othersT },
         makeSpeakerTracker: tracker,
         trackerFinishLimit: finishLimit,
-        version: "test")
+        version: "test",
+        now: { @Sendable in clock?.now ?? Date() })
     return (c, othersSrc, dir)
 }
 
@@ -475,4 +485,123 @@ final class Calls0: @unchecked Sendable {
     private var n = 0
     func hit() { lock.lock(); n += 1; lock.unlock() }
     var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+}
+
+/// Waits (up to 5 s) for a condition another task makes true.
+@MainActor
+private func eventually(_ condition: () async -> Bool) async {
+    for _ in 0..<500 {
+        if await condition() { return }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+    }
+    Issue.record("condition not met within 5 s")
+}
+
+@MainActor @Test func nameAppliesToLaterLines() async throws {
+    let clock = Clock()
+    let tracker = FakeTracker(atFinish: [])
+    await tracker.then([.turns([SpeakerTurn(start: 0, end: 20, speaker: "0")])])
+    let othersT = FakeTranscriber([])
+    let (c, others, dir) = liveMake(tracker: { _ in tracker }, others: [], clock: clock, othersT: othersT)
+    await c.start(title: "a")
+    others.sendSecond()
+    await eventually { await tracker.feeds >= 1 }
+    try await Task.sleep(nanoseconds: 50_000_000)   // the events reach the main actor
+    await othersT.emit(Segment(track: .others, start: 1, end: 3, text: "Before.", isFinal: true))
+    try await Task.sleep(nanoseconds: 100_000_000)   // the line reaches the controller
+    clock.now += 10
+    await eventually { c.tick(); return c.lines.count == 1 }
+    #expect(c.lines.last?.speaker == "Speaker 1")      // labelled live, while recording
+
+    await tracker.then([.named(slot: "0", name: "Anna")])
+    others.sendSecond()
+    await eventually { await tracker.feeds >= 2 }
+    try await Task.sleep(nanoseconds: 50_000_000)
+    await othersT.emit(Segment(track: .others, start: 12, end: 14, text: "After.", isFinal: true))
+    try await Task.sleep(nanoseconds: 100_000_000)
+    clock.now += 10
+    await eventually { c.tick(); return c.lines.count == 2 }
+    #expect(c.lines.map(\.speaker) == ["Speaker 1", "Anna"])
+    await c.stop()
+    let text = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(text.contains("Speaker 1: Before."))
+    #expect(text.contains("Anna: After."))
+}
+
+@MainActor @Test func lateEventsOfAnOldTrackerAreIgnored() async throws {
+    // Meeting A's tracker answers after A was stopped; meeting B (live labels on, its own
+    // tracker silent) must not get A's turns.
+    let dir = tmpDir()
+    var settings = Settings.default
+    settings.speakersAfterMeeting = false
+    settings.outputFolder = dir
+    settings.audioFolder = dir.appendingPathComponent("recordings", isDirectory: true)
+    let made = Calls0()
+    let sources = Locked2<[FakeSource]>([])
+    let c = MeetingController(
+        settings: settings,
+        makeSources: {
+            let o = FakeSource()
+            sources.update { $0.append(o) }
+            return (me: FakeSource(), others: o, app: "Microsoft Teams")
+        },
+        makeTranscriber: { track in
+            FakeTranscriber(track == .others ? [Segment(track: .others, start: 1, end: 3, text: "Hi.", isFinal: true)] : [])
+        },
+        makeSpeakerTracker: { _ in
+            made.hit()
+            return made.count == 1 ? LateTracker() : FakeTracker(atFinish: [])
+        },
+        trackerFinishLimit: 0.2,
+        version: "test")
+    await c.start(title: "a")
+    sources.value.last?.sendSecond()
+    await c.stop()
+    await c.start(title: "b")
+    sources.value.last?.sendSecond()
+    try await Task.sleep(nanoseconds: 1_300_000_000)   // A's tracker answers meanwhile
+    await c.stop()
+    #expect(made.count == 2)
+    #expect(c.lines.map(\.speaker) == ["Others"])
+}
+
+final class Locked2<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: T
+    init(_ v: T) { self.v = v }
+    var value: T { lock.lock(); defer { lock.unlock() }; return v }
+    func update(_ f: (inout T) -> Void) { lock.lock(); f(&v); lock.unlock() }
+}
+
+/// Answers `finish` a second later, whatever happens to its task.
+actor LateTracker: SpeakerTracking {
+    func feed(_ samples: [Float]) async -> [LiveSpeakerEvent] { [] }
+    func finish() async -> [LiveSpeakerEvent] {
+        await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { k.resume() }
+        }
+        return [.turns([SpeakerTurn(start: 0, end: 100, speaker: "0")])]
+    }
+}
+
+@Test func trackerFeedGivesUpWhenTooMuchWaits() async {
+    let feed = TrackerFeed(limitSamples: 1_000)
+    feed.send([Float](repeating: 0, count: 600))
+    feed.send([Float](repeating: 0, count: 600))   // over the limit: the tracker is given up
+    feed.send([Float](repeating: 0, count: 10))
+    var got: [Int] = []
+    for await s in feed.stream { got.append(s.count) }
+    #expect(got == [600])
+    #expect(feed.gaveUp)
+}
+
+@Test func trackerFeedCountsWhatWasTaken() async {
+    let feed = TrackerFeed(limitSamples: 1_000)
+    var it = feed.stream.makeAsyncIterator()
+    for _ in 0..<5 {
+        feed.send([Float](repeating: 0, count: 600))
+        let s = await it.next()
+        feed.took(s?.count ?? 0)
+    }
+    #expect(!feed.gaveUp)
 }

@@ -72,7 +72,7 @@ public final class MeetingController: ObservableObject {
     private var lastSpeech: Date?
     /// Live speaker labels of the recording in progress; nil when not tracking.
     private var liveSpeakers: LiveSpeakers?
-    private var trackerQueue: AsyncStream<[Float]>.Continuation?
+    private var trackerQueue: TrackerFeed?
     private var trackerTask: Task<Void, Never>?
     /// Counts recordings, so events from an old recording's tracker are ignored.
     private var recordingID = 0
@@ -358,20 +358,22 @@ public final class MeetingController: ObservableObject {
     /// Starts the live speaker tracker in the background when the setting is on and returns
     /// where the others audio goes. The tracker loads while audio queues up, so its clock
     /// starts with the recording. If it fails, lines stay `Others`.
-    private func startSpeakerTracker() -> AsyncStream<[Float]>.Continuation? {
+    private func startSpeakerTracker() -> TrackerFeed? {
         guard settings.speakersLive, let make = makeSpeakerTracker else { return nil }
         recordingID += 1
         let id = recordingID
         liveSpeakers = LiveSpeakers()
-        let (feed, queue) = AsyncStream<[Float]>.makeStream()
+        let queue = TrackerFeed()
         trackerQueue = queue
         let name = settings.myName
-        trackerTask = Task.detached(priority: .utility) { [weak self] in
+        // Same priority as the transcriber, so it keeps up with the meeting.
+        trackerTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let tracker = try? await make(name) else {
-                for await _ in feed where Task.isCancelled { break }   // drop the audio
+                queue.giveUp()   // audio is no longer kept for it
                 return
             }
-            for await samples in feed {
+            for await samples in queue.stream {
+                queue.took(samples.count)
                 if Task.isCancelled { break }
                 let events = await tracker.feed(samples)
                 if !events.isEmpty { await self?.apply(events, from: id) }
@@ -392,10 +394,12 @@ public final class MeetingController: ObservableObject {
         }
     }
 
-    /// Waits for the tracker's last turns, at most `trackerFinishLimit` seconds.
+    /// Waits for the tracker's last turns, at most `trackerFinishLimit` seconds; not at all
+    /// for a recording being discarded.
     private func finishSpeakerTracker() async {
         guard let task = trackerTask else { return }
         trackerQueue?.finish()
+        if discarding { task.cancel(); return }
         // Waiting on a task's value can't be cancelled, so watch it finish instead.
         let done = DoneFlag()
         let watcher = Task.detached { await task.value; done.set() }
@@ -428,7 +432,7 @@ public final class MeetingController: ObservableObject {
     /// with silence so the track stays on the wall clock.
     private nonisolated static func pump(
         source: any CaptureSource, file: TrackFile, transcriber: any Transcriber,
-        also: AsyncStream<[Float]>.Continuation?,
+        also: TrackerFeed?,
         elapsed: @escaping @Sendable () -> TimeInterval,
         onWriteError: @escaping @Sendable (String) -> Void
     ) -> Task<Void, Never> {
@@ -445,7 +449,7 @@ public final class MeetingController: ObservableObject {
                 }
                 modelQueue.yield(b)
                 if let also, let data = b.floatChannelData {
-                    also.yield(Array(UnsafeBufferPointer(start: data[0], count: Int(b.frameLength))))
+                    also.send(Array(UnsafeBufferPointer(start: data[0], count: Int(b.frameLength))))
                 }
             }
             let resampler = Resampler()
@@ -481,4 +485,59 @@ private final class DoneFlag: @unchecked Sendable {
     private var done = false
     func set() { lock.lock(); done = true; lock.unlock() }
     var isSet: Bool { lock.lock(); defer { lock.unlock() }; return done }
+}
+
+/// The others audio on its way to the live speaker tracker. If the tracker falls too far
+/// behind (it hangs, or its model is still downloading after many minutes), it is given up for
+/// this meeting rather than letting audio pile up: dropping audio would put it out of step.
+final class TrackerFeed: @unchecked Sendable {
+    let stream: AsyncStream<[Float]>
+    private let continuation: AsyncStream<[Float]>.Continuation
+    private let limit: Int
+    private let lock = NSLock()
+    private var waiting = 0
+    private var stopped = false
+    private(set) var gaveUp = false
+
+    /// Ten minutes of 16 kHz audio by default.
+    init(limitSamples: Int = 16_000 * 600) {
+        (stream, continuation) = AsyncStream.makeStream()
+        limit = limitSamples
+    }
+
+    func send(_ samples: [Float]) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !stopped else { return }
+        waiting += samples.count
+        if waiting > limit {
+            stopped = true
+            gaveUp = true
+            continuation.finish()
+            return
+        }
+        continuation.yield(samples)
+    }
+
+    /// The tracker took this many samples.
+    func took(_ n: Int) {
+        lock.lock()
+        waiting -= n
+        lock.unlock()
+    }
+
+    func giveUp() {
+        lock.lock()
+        stopped = true
+        gaveUp = true
+        lock.unlock()
+        continuation.finish()
+    }
+
+    func finish() {
+        lock.lock()
+        stopped = true
+        lock.unlock()
+        continuation.finish()
+    }
 }

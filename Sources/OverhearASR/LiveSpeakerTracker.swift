@@ -17,6 +17,9 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     /// At most this much of a slot's speech is embedded, from its longest turns.
     static let maxSpeech = 15.0
     static let minSpan = 1.0
+    /// An unnamed slot is checked again once it has this much more speech, or after `retryAfter`.
+    static let moreSpeech = 5.0
+    static let retryAfter = 120.0
 
     private let library: VoiceLibrary
     private let myName: String
@@ -29,6 +32,8 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     private var named: [String: String] = [:]
     private var nextNaming = nameEvery
     private var naming = false
+    /// Per unnamed slot: its speech in the ring and the audio time at its last check.
+    private var lastTry: [String: (speech: Double, at: Double)] = [:]
 
     public init(library: VoiceLibrary, myName: String) {
         self.library = library
@@ -39,13 +44,19 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     public func load() async throws {
         let models = try await SortformerModels.loadFromHuggingFace(
             config: Self.config, cacheDirectory: ModelStore.sortformerFolder)
-        let d = SortformerDiarizer(config: Self.config)
+        // Turns come from the frames; FluidAudio's own timeline need not keep the meeting.
+        var timeline = DiarizerTimelineConfig.sortformerDefault
+        timeline.maxStoredFrames = 1_000
+        timeline.storeSegments = false
+        let d = SortformerDiarizer(config: Self.config, timelineConfig: timeline)
         d.initialize(models: models)
         diarizer = d
+        // Without the embedder only naming is lost: the speakers are still told apart.
         if !library.voices.isEmpty {
             let m = OfflineDiarizerManager(config: .default)
-            try await m.prepareModels(directory: ModelStore.diarizerFolder)
-            embedder = Embedder(manager: m)
+            if (try? await m.prepareModels(directory: ModelStore.diarizerFolder)) != nil {
+                embedder = Embedder(manager: m)
+            }
         }
     }
 
@@ -53,7 +64,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
         guard let d = diarizer, !samples.isEmpty else { return [] }
         keep(samples)
         var events: [LiveSpeakerEvent] = []
-        if let u = try? d.process(samples: samples) { events += took(u.finalizedSegments) }
+        if let u = try? d.process(samples: samples) { events += took(u.chunkResult) }
         if Double(fed) / Self.sampleRate >= nextNaming {
             nextNaming += Self.nameEvery
             events += await nameSlots()
@@ -64,7 +75,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     public func finish() async -> [LiveSpeakerEvent] {
         guard let d = diarizer else { return [] }
         var events: [LiveSpeakerEvent] = []
-        if let u = try? d.finalizeSession() { events += took(u.finalizedSegments) }
+        if let u = try? d.finalizeSession() { events += took(u.chunkResult) }
         events += await nameSlots()
         d.cleanup()
         diarizer = nil
@@ -85,12 +96,20 @@ public actor LiveSpeakerTracker: SpeakerTracking {
         }
     }
 
-    private func took(_ segments: [DiarizerSegment]) -> [LiveSpeakerEvent] {
-        let t = segments.map {
-            SpeakerTurn(start: Double($0.startTime), end: Double($0.endTime), speaker: String($0.speakerIndex))
-        }
+    /// The chunk's final frames as turns: final frame by frame, not only once a turn has ended.
+    private func took(_ r: DiarizerChunkResult) -> [LiveSpeakerEvent] {
+        let t = LiveSpeakers.turns(fromFrames: r.finalizedPredictions, startFrame: r.startFrame,
+                                   frameCount: r.finalizedFrameCount, slots: Self.config.numSpeakers,
+                                   frameSeconds: Double(Self.config.frameDurationSeconds))
         guard !t.isEmpty else { return [] }
-        turns.append(contentsOf: t)
+        for x in t {   // merged per slot, as LiveSpeakers does, so the list stays short
+            if let i = turns.lastIndex(where: { $0.speaker == x.speaker }), x.start <= turns[i].end + LiveSpeakers.joinGap,
+               x.start >= turns[i].start {
+                turns[i] = SpeakerTurn(start: turns[i].start, end: max(turns[i].end, x.end), speaker: x.speaker)
+            } else {
+                turns.append(x)
+            }
+        }
         return [.turns(t)]
     }
 
@@ -100,6 +119,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
         let from = Double(ringStart) / Self.sampleRate
         let to = Double(ringStart + ring.count) / Self.sampleRate
         var spans: [(slot: String, span: Range<TimeInterval>)] = []
+        let now = Double(fed) / Self.sampleRate
         for slot in Set(turns.map(\.speaker)).subtracting(named.keys).sorted() {
             var mine: [Range<TimeInterval>] = []
             for t in turns where t.speaker == slot {
@@ -113,7 +133,13 @@ public actor LiveSpeakerTracker: SpeakerTracking {
                 chosen.append(r)
                 total += r.upperBound - r.lowerBound
             }
-            if total >= Self.minSpeech { spans += chosen.map { (slot, ($0.lowerBound - from)..<($0.upperBound - from)) } }
+            let speech = mine.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+            // A voice that didn't match is checked again only with more speech, or later.
+            if let last = lastTry[slot], speech < last.speech + Self.moreSpeech, now < last.at + Self.retryAfter { continue }
+            if total >= Self.minSpeech {
+                lastTry[slot] = (speech, now)
+                spans += chosen.map { (slot, ($0.lowerBound - from)..<($0.upperBound - from)) }
+            }
         }
         guard !spans.isEmpty else { return [] }
         naming = true

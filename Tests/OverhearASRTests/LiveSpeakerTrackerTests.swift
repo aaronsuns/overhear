@@ -14,6 +14,14 @@ private func fixture(_ name: String) -> URL {
 
 /// Streams a file in 0.1 s pieces, as live audio arrives, and collects every event.
 private func stream(_ tracker: LiveSpeakerTracker, _ file: String) async throws -> [LiveSpeakerEvent] {
+    let (live, atEnd) = try await streamSplit(tracker, file)
+    return live + atEnd
+}
+
+/// The events that came while feeding, and those from `finish`.
+private func streamSplit(_ tracker: LiveSpeakerTracker, _ file: String) async throws
+    -> (live: [LiveSpeakerEvent], atEnd: [LiveSpeakerEvent])
+{
     let samples = try AudioConverter().resampleAudioFile(fixture(file))
     var events: [LiveSpeakerEvent] = []
     var i = 0
@@ -21,7 +29,7 @@ private func stream(_ tracker: LiveSpeakerTracker, _ file: String) async throws 
         events += await tracker.feed(Array(samples[i..<min(i + 1600, samples.count)]))
         i += 1600
     }
-    return events + (await tracker.finish())
+    return (events, await tracker.finish())
 }
 
 private func turns(_ events: [LiveSpeakerEvent]) -> [SpeakerTurn] {
@@ -47,8 +55,10 @@ private func turns(_ events: [LiveSpeakerEvent]) -> [SpeakerTurn] {
     library.learn(name: "Daniel", source: "en-long/Speaker 1", embedding: daniel)
     let tracker = LiveSpeakerTracker(library: library, myName: "Me")
     try await tracker.load()
-    let events = try await stream(tracker, "en-two-voices.wav")
-    let named = events.compactMap { if case let .named(slot, name) = $0 { return (slot, name) } else { return nil } }
+    let (live, atEnd) = try await streamSplit(tracker, "en-two-voices.wav")
+    let events = live + atEnd
+    // Named while the audio was still coming in (at 20 s of the 20.4 s file), not at the end.
+    let named = live.compactMap { if case let .named(slot, name) = $0 { return (slot, name) } else { return nil } }
     #expect(named.count == 1)
     #expect(named.first?.1 == "Daniel")
     // The named slot is the one that spoke first (Daniel).

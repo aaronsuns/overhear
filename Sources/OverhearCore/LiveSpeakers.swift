@@ -5,19 +5,32 @@ import Foundation
 public struct LiveSpeakers: Sendable {
     /// A line outside every turn takes the nearest turn within this distance.
     static let nearTurn: TimeInterval = 1.0
+    /// Pieces of one voice this close together are one turn.
+    public static let joinGap: TimeInterval = 0.2
 
-    private var turns: [SpeakerTurn] = []   // in time order of start
+    /// Each slot's turns, in time order and not overlapping.
+    private var bySlot: [String: [SpeakerTurn]] = [:]
     private var names: [String: String] = [:]
     private var numbers: [String: Int] = [:]
     private var lastNumber = 0
 
     public init() {}
 
-    /// Finished turns from the diarizer; `speaker` is its slot.
+    /// How many turns are kept (adjacent pieces are merged).
+    public var turnCount: Int { bySlot.values.reduce(0) { $0 + $1.count } }
+
+    /// Turns from the diarizer, in the order it gives them; `speaker` is its slot.
     public mutating func add(_ new: [SpeakerTurn]) {
-        guard !new.isEmpty else { return }
-        turns.append(contentsOf: new)
-        turns.sort { $0.start < $1.start }
+        for t in new {
+            var list = bySlot[t.speaker, default: []]
+            if let last = list.last, t.start <= last.end + Self.joinGap, t.start >= last.start {
+                list[list.count - 1] = SpeakerTurn(start: last.start, end: max(last.end, t.end), speaker: t.speaker)
+            } else {
+                list.append(t)
+                if list.count > 1, list[list.count - 2].start > t.start { list.sort { $0.start < $1.start } }
+            }
+            bySlot[t.speaker] = list
+        }
     }
 
     public mutating func name(slot: String, as name: String) {
@@ -37,29 +50,51 @@ public struct LiveSpeakers: Sendable {
     }
 
     private func slot(start: TimeInterval, end: TimeInterval) -> String? {
-        // Only turns that start before the line's end (plus the near distance) can matter.
-        var hi = turns.count
-        var lo = 0
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            if turns[mid].start <= end + Self.nearTurn { lo = mid + 1 } else { hi = mid }
-        }
         var overlap: [String: TimeInterval] = [:]
         var near: (gap: TimeInterval, slot: String)?
-        for t in turns[..<lo].reversed() {
-            let o = min(end, t.end) - max(start, t.start)
-            if o > 0 {
-                overlap[t.speaker, default: 0] += o
-            } else {
-                let gap = max(t.start - end, start - t.end)
-                if gap <= Self.nearTurn, gap < (near?.gap ?? .infinity) { near = (gap, t.speaker) }
+        for (slot, list) in bySlot {
+            // Last turn starting before the line's end plus the near distance; walk back from it.
+            var lo = 0, hi = list.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if list[mid].start <= end + Self.nearTurn { lo = mid + 1 } else { hi = mid }
             }
-            // Turns are short; one that ended long before the line can't overlap it. Stop
-            // scanning once far enough back (turns can be long, so allow a generous margin).
-            if t.start < start - 600 { break }
+            var i = lo - 1
+            while i >= 0, list[i].end >= start - Self.nearTurn {
+                let t = list[i]
+                let o = min(end, t.end) - max(start, t.start)
+                if o > 0 {
+                    overlap[slot, default: 0] += o
+                } else {
+                    let gap = max(t.start - end, start - t.end)
+                    if gap < (near?.gap ?? .infinity) || (gap == near?.gap && slot < near!.slot) { near = (gap, slot) }
+                }
+                i -= 1
+            }
         }
         if let best = overlap.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) { return best.key }
         return near?.slot
+    }
+
+    /// Turns from one chunk of frame-wise speaker probabilities (`frameCount` × `slots`,
+    /// row by row): a run of frames above `threshold` is a turn. Each frame is final when the
+    /// diarizer reports it, so a turn shows up while the person is still speaking.
+    public static func turns(fromFrames p: [Float], startFrame: Int, frameCount: Int, slots: Int,
+                             frameSeconds: Double, threshold: Float = 0.5) -> [SpeakerTurn] {
+        var out: [SpeakerTurn] = []
+        for s in 0..<slots {
+            var runStart: Int?
+            for f in 0...frameCount {
+                let on = f < frameCount && f * slots + s < p.count && p[f * slots + s] > threshold
+                if on, runStart == nil { runStart = f }
+                if !on, let r = runStart {
+                    out.append(SpeakerTurn(start: Double(startFrame + r) * frameSeconds,
+                                           end: Double(startFrame + f) * frameSeconds, speaker: String(s)))
+                    runStart = nil
+                }
+            }
+        }
+        return out.sorted { ($0.start, $0.speaker) < ($1.start, $1.speaker) }
     }
 }
 

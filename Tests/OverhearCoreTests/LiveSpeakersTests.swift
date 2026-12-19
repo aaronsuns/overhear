@@ -63,3 +63,36 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     #expect(t.lines.map(\.speaker) == ["Others"])
     #expect(seen.count == 1 && seen[0] == (1, 4))
 }
+
+@Test func framesBecomeTurnsWithoutWaitingForTheEnd() {
+    // 4 slots, 80 ms frames, starting at frame 100 (8 s): slot 0 speaks in frames 0–2, slot 1 in 2–4.
+    let p: [Float] = [
+        0.9, 0, 0, 0,
+        0.8, 0, 0, 0,
+        0.7, 0.6, 0, 0,
+        0.1, 0.9, 0, 0,
+        0.2, 0.9, 0, 0,
+    ]
+    let t = LiveSpeakers.turns(fromFrames: p, startFrame: 100, frameCount: 5, slots: 4, frameSeconds: 0.08)
+    #expect(t.count == 2)
+    #expect(t[0].speaker == "0" && abs(t[0].start - 8.0) < 1e-6 && abs(t[0].end - 8.24) < 1e-6)
+    #expect(t[1].speaker == "1" && abs(t[1].start - 8.16) < 1e-6 && abs(t[1].end - 8.4) < 1e-6)
+}
+
+@Test func adjacentPiecesOfATurnMerge() {
+    var s = LiveSpeakers()
+    for i in 0..<1000 { s.add([turn(Double(i) * 2, Double(i) * 2 + 2, "0")]) }
+    #expect(s.turnCount == 1)
+    s.add([turn(2000.5, 2001, "0")])   // after a pause: a new turn
+    #expect(s.turnCount == 2)
+}
+
+@Test func handoverInsideOpenTurnsLabelsTheNewSpeaker() {
+    // A speaks until 30 s, B from 30.4 s on; B's turn is still open, only its frames so far are known.
+    var s = LiveSpeakers()
+    s.add([turn(20, 30, "0")])
+    s.add([turn(30.4, 32, "1")])
+    s.add([turn(32, 34, "1")])
+    #expect(s.label(start: 25, end: 29) == "Speaker 1")
+    #expect(s.label(start: 30.4, end: 34) == "Speaker 2")
+}
