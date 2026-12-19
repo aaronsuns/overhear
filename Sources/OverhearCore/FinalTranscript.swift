@@ -36,12 +36,12 @@ public enum FinalTranscript {
     /// A word outside every turn takes the nearest turn within this distance.
     static let nearTurn: TimeInterval = 1.0
 
-    /// Joins sub-word tokens into words: a token starting with "▁" starts a new word.
+    /// Joins sub-word tokens into words: a token starting with "▁" or a space starts a new word.
     public static func words(fromTokens tokens: [(token: String, start: TimeInterval, end: TimeInterval)]) -> [TimedWord] {
         var out: [TimedWord] = []
         for t in tokens {
-            let piece = t.token.replacingOccurrences(of: "▁", with: "")
-            if t.token.hasPrefix("▁") || out.isEmpty {
+            let piece = t.token.replacingOccurrences(of: "▁", with: "").trimmingCharacters(in: .whitespaces)
+            if t.token.hasPrefix("▁") || t.token.hasPrefix(" ") || out.isEmpty {
                 if !piece.isEmpty { out.append(TimedWord(start: t.start, end: t.end, text: piece)) }
             } else if let last = out.popLast() {
                 out.append(TimedWord(start: last.start, end: t.end, text: last.text + piece))

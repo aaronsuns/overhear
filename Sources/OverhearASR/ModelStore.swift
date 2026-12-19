@@ -38,3 +38,8 @@ extension ModelStore {
         return NemotronModel(baseFolder: folder)
     }
 }
+
+extension ModelStore {
+    /// The offline speaker diarizer's models (pyannote community-1, CC-BY-4.0).
+    public static var diarizerFolder: URL { folder.appendingPathComponent("speaker-diarization", isDirectory: true) }
+}

@@ -102,3 +102,9 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
     #expect(r.lines.isEmpty)
     #expect(r.speakers.isEmpty)
 }
+
+@Test func wordsSpaceMarksBoundaryToo() {
+    // FluidAudio's token timings carry " " where the model's vocabulary has "▁".
+    let words = FinalTranscript.words(fromTokens: [(" The", 0, 0.2), (" rel", 0.3, 0.4), ("ease", 0.4, 0.5)])
+    #expect(words.map(\.text) == ["The", "release"])
+}

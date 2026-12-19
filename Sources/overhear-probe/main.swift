@@ -41,6 +41,27 @@ if args.count == 3, args[1] == "transcribe" {
     await printer.value
     exit(0)
 }
+// overhear-probe final <me-file|-> <others-file|-> [--name N] [--threshold T] [--turns]:
+// the after-the-meeting pass on saved recordings, with how long each stage took.
+if args.count >= 4, args[1] == "final" {
+    func file(_ a: String) -> URL? { a == "-" ? nil : URL(fileURLWithPath: a) }
+    func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    let pass = FinalPass(clusteringThreshold: opt("--threshold").flatMap(Double.init))
+    var t0 = Date()
+    try await pass.load()
+    print("load: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
+    if args.contains("--turns"), let o = file(args[3]) {
+        t0 = Date()
+        let turns = try await pass.diarize(o)
+        print("diarize: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(Set(turns.map(\.speaker)).count) voices")
+        for t in turns { print(String(format: "  %7.1f–%7.1f  %@", t.start, t.end, t.speaker)) }
+    }
+    t0 = Date()
+    let r = try await pass.run(me: file(args[2]), others: file(args[3]), myName: opt("--name") ?? "Me")
+    print("final pass: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, speakers: \(r.speakers)")
+    for l in r.lines { print(l.rendered()) }
+    exit(0)
+}
 guard args.count >= 3, args[1] == "record", let seconds = Double(args[2]) else {
     print("usage: overhear-probe record <seconds> [bundle-id ...]")
     exit(2)
