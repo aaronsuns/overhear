@@ -2,13 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key>
-	<string>io.github.aaronsuns.overhear</string>
-	<key>CFBundleName</key>
-	<string>overhear</string>
 	<key>CFBundleDisplayName</key>
 	<string>overhear</string>
 	<key>CFBundleExecutable</key>
+	<string>overhear</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.aaronsuns.overhear</string>
+	<key>CFBundleName</key>
 	<string>overhear</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
@@ -20,11 +20,13 @@
 	<string>14.4</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>overhear records your microphone to transcribe what you say in meetings. Audio stays on this Mac.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>overhear records the meeting app's audio to transcribe the other participants. Audio stays on this Mac.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>overhear names each meeting's transcript after the calendar event in progress. Nothing is sent anywhere.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>overhear records your microphone to transcribe what you say in meetings. Audio stays on this Mac.</string>
 </dict>
 </plist>
