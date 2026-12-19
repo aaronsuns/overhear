@@ -43,10 +43,10 @@ public final class AppModel: ObservableObject {
         let pass = FinalPass()
         finalPass = FinalPassQueue(
             settings: { c.settings },
-            isRecording: { c.isRecording },
+            isRecording: { c.isBusy },
             process: { me, others, name in
                 // Background priority: it must never slow down a meeting being recorded.
-                try await Task.detached(priority: .background) {
+                let work = Task.detached(priority: .background) {
                     // The models are freed after each meeting: they are not needed until the next.
                     do {
                         let r = try await pass.run(me: me, others: others, myName: name)
@@ -56,7 +56,8 @@ public final class AppModel: ObservableObject {
                         await pass.unload()
                         throw error
                     }
-                }.value
+                }
+                return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
             })
         let queue = finalPass
         controller.onFinished = { url in queue.enqueue(url) }

@@ -10,7 +10,8 @@ public final class FinalPassQueue: ObservableObject {
     public typealias Process = @Sendable (_ me: URL?, _ others: URL?, _ myName: String) async throws
         -> (lines: [TranscriptLine], speakers: [String])
 
-    /// The transcript being processed, if any.
+    /// The transcript being processed, if any. While a meeting is recorded the pass waits,
+    /// and one already running is stopped and run again afterwards.
     @Published public private(set) var current: URL?
 
     private let settings: @MainActor () -> Settings
@@ -47,6 +48,13 @@ public final class FinalPassQueue: ObservableObject {
         }
     }
 
+    /// The app is quitting normally: the pass in progress didn't crash it, so it runs again at
+    /// the next launch.
+    public func prepareForQuit() {
+        guard let url = current else { return }
+        try? MeetingFile.rewrite(url: url, lines: nil, set: [:], remove: [Self.attemptField])
+    }
+
     /// Waits until the queue is empty.
     func idle() async {
         while let w = worker { await w.value }
@@ -65,33 +73,61 @@ public final class FinalPassQueue: ObservableObject {
         worker = nil
     }
 
+    /// Marks a file whose pass has started; still there at launch means the pass took the app down.
+    static let attemptField = "final_pass_attempts"
+
     private func run(_ url: URL) async {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return }
         let s = settings()
         let audio = audioFiles(for: url, in: s.audioFolder)
         let final = ["status": MeetingInfo.Status.final.rawValue]
-        if audio.me == nil && audio.others == nil {
+        func giveUp(_ why: String) {
             try? MeetingFile.rewrite(url: url, lines: nil,
-                                     set: final.merging(["final_pass_error": MeetingFile.yamlString("audio not found")]) { $1 })
-            return
+                                     set: final.merging(["final_pass_error": MeetingFile.yamlString(why)]) { $1 },
+                                     remove: [Self.attemptField])
         }
-        do {
-            let r = try await process(audio.me, audio.others, s.myName)
-            if r.lines.isEmpty {
-                // Nothing recognised: keep what the live pass wrote.
-                try? MeetingFile.rewrite(url: url, lines: nil, set: final)
-            } else {
-                try? MeetingFile.rewrite(url: url, lines: r.lines, set: final.merging([
-                    "speakers": MeetingFile.yamlList(r.speakers),
-                    "model": MeetingFile.yamlString(FinalPass.modelName),
-                ]) { $1 })
+        if audio.me == nil && audio.others == nil { return giveUp("audio not found") }
+        // Don't run a pass that crashed the app again: it would crash at every launch.
+        if MeetingFile.field(Self.attemptField, of: url) != nil {
+            return giveUp("the pass stopped overhear last time, so it was not run again")
+        }
+        try? MeetingFile.rewrite(url: url, lines: nil, set: [Self.attemptField: "1"])
+
+        // Runs until done; stopped when a meeting starts (it runs again afterwards) or the
+        // transcript is deleted.
+        let process = process
+        let job = Task { try await process(audio.me, audio.others, s.myName) }
+        let watch = Task { [pollSeconds, isRecording] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(pollSeconds * 1_000_000_000))
+                if Task.isCancelled { return }
+                if isRecording() || !fm.fileExists(atPath: url.path) { job.cancel(); return }
             }
-        } catch {
-            try? MeetingFile.rewrite(url: url, lines: nil,
-                                     set: final.merging(["final_pass_error": MeetingFile.yamlString("\(error)")]) { $1 })
+        }
+        let result = await job.result
+        watch.cancel()
+        guard fm.fileExists(atPath: url.path) else { return }   // discarded meanwhile
+
+        switch result {
+        case let .success(r) where r.lines.isEmpty:
+            // Nothing recognised: keep what the live pass wrote.
+            try? MeetingFile.rewrite(url: url, lines: nil, set: final, remove: [Self.attemptField])
+        case let .success(r):
+            try? MeetingFile.rewrite(url: url, lines: r.lines, set: final.merging([
+                "speakers": MeetingFile.yamlList(r.speakers),
+                "model": MeetingFile.yamlString(FinalPass.modelName),
+            ]) { $1 }, remove: [Self.attemptField])
+        case .failure where job.isCancelled:
+            // A meeting started: try again once it is over.
+            try? MeetingFile.rewrite(url: url, lines: nil, set: [:], remove: [Self.attemptField])
+            queue.insert(url, at: 0)
+            return
+        case let .failure(error):
+            giveUp("\(error)")
         }
         if s.keepAudioDays == 0 {
-            for f in [audio.me, audio.others].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f) }
+            for f in [audio.me, audio.others].compactMap({ $0 }) { try? fm.removeItem(at: f) }
         }
     }
 

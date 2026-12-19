@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: AppModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model?.finalPass.prepareForQuit()
         // Also while a stop is already finishing the file: wait for it rather than cut it short.
         guard let controller = model?.controller, controller.isBusy else { return .terminateNow }
         Task {

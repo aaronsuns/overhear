@@ -169,3 +169,101 @@ private func text(_ u: URL) throws -> String { try String(contentsOf: u, encodin
     let left = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("recordings").path)
     #expect(left.count == 2)
 }
+
+// MARK: - Crashes and meetings that start during the pass
+
+@MainActor @Test func passThatCrashedIsNotRetried() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    // A previous launch started the pass and never finished it.
+    try MeetingFile.rewrite(url: md, lines: nil, set: ["final_pass_attempts": "1"])
+    let calls = Calls()
+    let q = queue(dir, calls: calls)
+    q.resumeUnfinished(in: dir)
+    await q.idle()
+    #expect(calls.count == 0)
+    let t = try text(md)
+    #expect(t.contains("status: final\n"))
+    #expect(t.contains("final_pass_error: "))
+    #expect(t.contains("Others: live"))
+}
+
+@MainActor @Test func finishedPassLeavesNoAttemptMark() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = queue(dir)
+    q.enqueue(md)
+    await q.idle()
+    #expect(!(try text(md)).contains("final_pass_attempts"))
+}
+
+/// A process that runs until cancelled, the first `slowRuns` times.
+private final class Slow: @unchecked Sendable {
+    private let lock = NSLock()
+    private var runs = 0
+    let slowRuns: Int
+    init(slowRuns: Int) { self.slowRuns = slowRuns }
+    func next() -> Int { lock.lock(); defer { lock.unlock() }; runs += 1; return runs }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return runs }
+}
+
+@MainActor
+private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor () -> Bool) -> FinalPassQueue {
+    var s = Settings.default
+    s.outputFolder = dir
+    s.audioFolder = dir.appendingPathComponent("recordings")
+    return FinalPassQueue(settings: { s }, isRecording: recording, process: { _, _, _ in
+        if slow.next() <= slow.slowRuns {
+            while true { try await Task.sleep(nanoseconds: 10_000_000) }   // throws when cancelled
+        }
+        return ([TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], ["Speaker 1"])
+    }, pollSeconds: 0.05)
+}
+
+@MainActor @Test func meetingStartingStopsThePassAndItRunsAgainAfter() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    var recording = false
+    let slow = Slow(slowRuns: 1)
+    let q = slowQueue(dir, slow: slow, recording: { recording })
+    q.enqueue(md)
+    try await Task.sleep(nanoseconds: 200_000_000)
+    #expect(slow.count == 1)
+    recording = true
+    try await Task.sleep(nanoseconds: 300_000_000)
+    #expect(MeetingFile.status(of: md) == .processing)
+    #expect(!(try text(md)).contains("final_pass_error"))
+    recording = false
+    await q.idle()
+    #expect(slow.count == 2)
+    #expect(try text(md).contains("Speaker 1: final"))
+}
+
+@MainActor @Test func discardDuringPassStopsIt() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let slow = Slow(slowRuns: 1)
+    let q = slowQueue(dir, slow: slow, recording: { false })
+    q.enqueue(md)
+    try await Task.sleep(nanoseconds: 200_000_000)
+    try FileManager.default.removeItem(at: md)
+    await q.idle()
+    #expect(q.current == nil)
+    #expect(!FileManager.default.fileExists(atPath: md.path))
+}
+
+@MainActor @Test func quitDuringPassResumesNextLaunch() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = slowQueue(dir, slow: Slow(slowRuns: 1), recording: { false })
+    q.enqueue(md)
+    try await Task.sleep(nanoseconds: 200_000_000)
+    q.prepareForQuit()
+    // Next launch: a fresh queue runs it again rather than giving up.
+    let calls = Calls()
+    let next = queue(dir, calls: calls)
+    next.resumeUnfinished(in: dir)
+    await next.idle()
+    #expect(calls.count == 1)
+    #expect(try text(md).contains("Speaker 1: final"))
+}

@@ -79,9 +79,14 @@ public enum MeetingFile {
 
     /// The `status:` in a meeting file's front matter; nil if the file is missing or has none.
     public static func status(of url: URL) -> MeetingInfo.Status? {
+        field("status", of: url).flatMap(MeetingInfo.Status.init(rawValue:))
+    }
+
+    /// A front-matter field's value as written; nil if the file or the field is missing.
+    public static func field(_ key: String, of url: URL) -> String? {
         guard let text = try? String(contentsOf: url, encoding: .utf8), let (header, _) = split(text) else { return nil }
-        for line in header.split(separator: "\n") where line.hasPrefix("status: ") {
-            return MeetingInfo.Status(rawValue: String(line.dropFirst("status: ".count)))
+        for line in header.split(separator: "\n") where line.hasPrefix("\(key): ") {
+            return String(line.dropFirst(key.count + 2))
         }
         return nil
     }
@@ -89,10 +94,12 @@ public enum MeetingFile {
     /// Sets front-matter fields (`value` is written as is: use `yamlString`/`yamlList`) and,
     /// when `lines` is given, replaces the body with them in time order. Throws, and writes
     /// nothing, if the file is gone: a transcript deleted meanwhile stays deleted.
-    public static func rewrite(url: URL, lines: [TranscriptLine]?, set fields: [String: String]) throws {
+    public static func rewrite(url: URL, lines: [TranscriptLine]?, set fields: [String: String],
+                               remove: Set<String> = []) throws {
         let text = try String(contentsOf: url, encoding: .utf8)
         guard let (header, oldBody) = split(text) else { throw CocoaError(.fileReadCorruptFile) }
         var fm = header.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            .filter { line in !remove.contains { line.hasPrefix("\($0):") } && !line.isEmpty }
         for key in fields.keys.sorted() {
             let line = "\(key): \(fields[key]!)"
             if let i = fm.firstIndex(where: { $0.hasPrefix("\(key): ") || $0 == "\(key):" }) {
