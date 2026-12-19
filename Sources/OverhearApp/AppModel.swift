@@ -37,6 +37,9 @@ public final class AppModel: ObservableObject {
             makeTranscriber: { _ in NemotronTranscriber(engine: try await loader.load()) },
             version: Self.version)
         loader.onProgress = { [weak self] p in self?.modelProgress = p }
+        // Old audio is cleared at launch as well as after each meeting.
+        let folder = s.audioFolder, days = s.keepAudioDays
+        Task.detached(priority: .background) { AudioRetention.sweep(folder: folder, keepDays: days) }
     }
 
     public var isFirstRun: Bool {

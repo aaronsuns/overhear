@@ -8,7 +8,10 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Core Audio UID of the microphone; nil means the system default input.
     public var micDeviceUID: String?
     public var meetingAppBundleIDs: [String]
-    public var keepAudio: Bool
+    /// Days to keep each meeting's compressed audio, so it can be transcribed again; 0 = don't keep.
+    public var keepAudioDays: Int
+    /// Where the audio goes: outside the transcripts folder, which may be a git repo.
+    public var audioFolder: URL
     public var asrModel: String
     /// Stop when neither side has said anything for this many minutes; 0 = never.
     public var stopAfterQuietMinutes: Int
@@ -20,8 +23,9 @@ public struct Settings: Codable, Equatable, Sendable {
         myName: String,
         micDeviceUID: String?,
         meetingAppBundleIDs: [String],
-        keepAudio: Bool,
         asrModel: String,
+        keepAudioDays: Int = 30,
+        audioFolder: URL = Settings.defaultAudioFolder,
         stopAfterQuietMinutes: Int = 15,
         maxRecordingMinutes: Int = 240
     ) {
@@ -29,11 +33,15 @@ public struct Settings: Codable, Equatable, Sendable {
         self.myName = myName
         self.micDeviceUID = micDeviceUID
         self.meetingAppBundleIDs = meetingAppBundleIDs
-        self.keepAudio = keepAudio
+        self.keepAudioDays = keepAudioDays
+        self.audioFolder = audioFolder
         self.asrModel = asrModel
         self.stopAfterQuietMinutes = stopAfterQuietMinutes
         self.maxRecordingMinutes = maxRecordingMinutes
     }
+
+    public static let defaultAudioFolder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/overhear/recordings", isDirectory: true)
 
     public static let `default` = Settings(
         outputFolder: FileManager.default.homeDirectoryForCurrentUser
@@ -41,12 +49,11 @@ public struct Settings: Codable, Equatable, Sendable {
         myName: "Me",
         micDeviceUID: nil,
         meetingAppBundleIDs: ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"],
-        keepAudio: false,
         asrModel: "nemotron-unified-0.6b"
     )
 
     private enum CodingKeys: String, CodingKey {
-        case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel
+        case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel, keepAudioDays, audioFolder
         case stopAfterQuietMinutes, maxRecordingMinutes
     }
 
@@ -61,7 +68,17 @@ public struct Settings: Codable, Equatable, Sendable {
         myName = try c.decodeIfPresent(String.self, forKey: .myName) ?? d.myName
         micDeviceUID = try c.decodeIfPresent(String.self, forKey: .micDeviceUID)
         meetingAppBundleIDs = try c.decodeIfPresent([String].self, forKey: .meetingAppBundleIDs) ?? d.meetingAppBundleIDs
-        keepAudio = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) ?? d.keepAudio
+        if let days = try c.decodeIfPresent(Int.self, forKey: .keepAudioDays) {
+            keepAudioDays = days
+        } else {
+            // Files from before keepAudioDays: an explicit "don't keep" stays that way.
+            keepAudioDays = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) == false ? 0 : d.keepAudioDays
+        }
+        if let path = try c.decodeIfPresent(String.self, forKey: .audioFolder) {
+            audioFolder = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+        } else {
+            audioFolder = d.audioFolder
+        }
         asrModel = try c.decodeIfPresent(String.self, forKey: .asrModel) ?? d.asrModel
         stopAfterQuietMinutes = try c.decodeIfPresent(Int.self, forKey: .stopAfterQuietMinutes)
             ?? d.stopAfterQuietMinutes
@@ -74,7 +91,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encode(myName, forKey: .myName)
         try c.encodeIfPresent(micDeviceUID, forKey: .micDeviceUID)
         try c.encode(meetingAppBundleIDs, forKey: .meetingAppBundleIDs)
-        try c.encode(keepAudio, forKey: .keepAudio)
+        try c.encode(keepAudioDays, forKey: .keepAudioDays)
+        try c.encode(audioFolder.path, forKey: .audioFolder)
         try c.encode(asrModel, forKey: .asrModel)
         try c.encode(stopAfterQuietMinutes, forKey: .stopAfterQuietMinutes)
         try c.encode(maxRecordingMinutes, forKey: .maxRecordingMinutes)

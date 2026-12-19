@@ -16,7 +16,19 @@ public struct SettingsView: View {
                     Spacer()
                     Button("Choose…", action: chooseFolder)
                 }
-                Toggle("Keep the audio recordings", isOn: $model.settings.keepAudio)
+            }
+            Section("Audio") {
+                Picker("Keep each meeting's audio for", selection: $model.settings.keepAudioDays) {
+                    Text("Don't keep").tag(0)
+                    ForEach([7, 14, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
+                }
+                HStack {
+                    Text(model.settings.audioFolder.path).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Choose…", action: chooseAudioFolder)
+                }
+                Text("Kept audio lets you transcribe a meeting again with a better model. About 30 MB an hour.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Stop by itself") {
                 Picker("When nobody has spoken for", selection: $model.settings.stopAfterQuietMinutes) {
@@ -61,5 +73,14 @@ public struct SettingsView: View {
         p.canCreateDirectories = true
         p.directoryURL = model.settings.outputFolder
         if p.runModal() == .OK, let u = p.url { model.settings.outputFolder = u }
+    }
+
+    private func chooseAudioFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.directoryURL = model.settings.audioFolder
+        if p.runModal() == .OK, let u = p.url { model.settings.audioFolder = u }
     }
 }

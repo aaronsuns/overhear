@@ -76,3 +76,17 @@ private func ends(_ stream: AsyncStream<Void>, within seconds: Double) async -> 
     s.stop()
     #expect(await ends(s.restarts, within: 1))
 }
+
+@Test func compressTrackToSmallAAC() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cmp-\(UUID().uuidString)")
+    let caf = dir.appendingPathComponent("t.caf"), m4a = dir.appendingPathComponent("t.m4a")
+    let f = try TrackFile(url: caf)
+    for _ in 0..<20 { try f.write(sine(rate: 16_000, channels: 1, seconds: 0.5, amp: 0.3)) }
+    f.close()
+    try AudioCompressor.compress(caf, to: m4a)
+    let read = try AVAudioFile(forReading: m4a)
+    let seconds = Double(read.length) / read.fileFormat.sampleRate
+    #expect(abs(seconds - 10) < 0.2)
+    let size = { (u: URL) in (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int) ?? 0 }
+    #expect(size(m4a) > 0 && size(m4a) * 8 < size(caf))
+}

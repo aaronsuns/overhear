@@ -8,6 +8,12 @@ import OverhearAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe compress <in.caf> <out.m4a>: the same compression the app does after a meeting.
+if args.count == 4, args[1] == "compress" {
+    try AudioCompressor.compress(URL(fileURLWithPath: args[2]), to: URL(fileURLWithPath: args[3]))
+    exit(0)
+}
+
 // overhear-probe transcribe <file>: runs the live model over a recorded file.
 if args.count == 3, args[1] == "transcribe" {
     let f = try AVAudioFile(forReading: URL(fileURLWithPath: args[2]))

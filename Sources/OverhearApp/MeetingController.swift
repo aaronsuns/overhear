@@ -102,7 +102,7 @@ public final class MeetingController: ObservableObject {
             info = meetingInfo
 
             let stem = url.deletingPathExtension().lastPathComponent
-            let audioDir = settings.outputFolder.appendingPathComponent("audio", isDirectory: true)
+            let audioDir = settings.audioFolder
             for (track, source, t) in ready {
                 transcribers[track] = t
                 let file = try TrackFile(url: audioDir.appendingPathComponent("\(stem)-\(track.rawValue).caf"))
@@ -147,7 +147,10 @@ public final class MeetingController: ObservableObject {
             i.status = .final
             do { try writer?.finish(info: i) } catch { self.error = "Could not finish the transcript file: \(error)" }
         }
-        await teardown(deleteAudio: !settings.keepAudio)
+        let files = trackFiles.map(\.url)
+        await teardown(deleteAudio: settings.keepAudioDays <= 0)
+        if settings.keepAudioDays > 0 { await Self.compress(files) }
+        AudioRetention.sweep(folder: settings.audioFolder, keepDays: settings.keepAudioDays)
         state = .idle
     }
 
@@ -188,12 +191,6 @@ public final class MeetingController: ObservableObject {
             f.close()
             if deleteAudio { try? FileManager.default.removeItem(at: f.url) }
         }
-        if deleteAudio {
-            let dir = settings.outputFolder.appendingPathComponent("audio", isDirectory: true)
-            if (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.isEmpty == true {
-                try? FileManager.default.removeItem(at: dir)
-            }
-        }
         sources = nil
         writer = nil
         info = nil
@@ -203,6 +200,19 @@ public final class MeetingController: ObservableObject {
         listeners = []
         ticker = nil
         lastSpeech = nil
+    }
+
+    /// Replaces each finished track file with its compressed copy, off the main thread.
+    /// If compressing fails the original stays, so no audio is lost.
+    private nonisolated static func compress(_ files: [URL]) async {
+        await Task.detached(priority: .utility) {
+            for caf in files where FileManager.default.fileExists(atPath: caf.path) {
+                let m4a = caf.deletingPathExtension().appendingPathExtension("m4a")
+                if (try? AudioCompressor.compress(caf, to: m4a)) != nil {
+                    try? FileManager.default.removeItem(at: caf)
+                }
+            }
+        }.value
     }
 
     /// Moves one source's audio, off the main thread, to its track file and its transcriber.

@@ -21,7 +21,7 @@ private func fileWith(_ s: String) -> URL {
 @Test func partialFileKeepsOtherDefaults() {
     let s = SettingsStore.load(from: fileWith(#"{"myName":"Sam"}"#))
     #expect(s.myName == "Sam")
-    #expect(s.keepAudio == false)
+    #expect(s.keepAudioDays == 30)
     #expect(s.outputFolder == Settings.default.outputFolder)
 }
 
@@ -32,7 +32,8 @@ private func fileWith(_ s: String) -> URL {
 @Test func roundTrip() throws {
     let u = tmpDir().appendingPathComponent("sub/settings.json")
     var s = Settings.default
-    s.keepAudio = true
+    s.keepAudioDays = 7
+    s.audioFolder = URL(fileURLWithPath: "/tmp/rec", isDirectory: true)
     try SettingsStore.save(s, to: u)
     #expect(SettingsStore.load(from: u) == s)
 }
@@ -44,4 +45,15 @@ private func fileWith(_ s: String) -> URL {
     #expect(d.micDeviceUID == nil)
     #expect(d.meetingAppBundleIDs == ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"])
     #expect(d.asrModel == "nemotron-unified-0.6b")
+}
+
+@Test func audioDefaultsKeepThirtyDaysOutsideTranscripts() {
+    let d = Settings.default
+    #expect(d.keepAudioDays == 30)
+    #expect(d.audioFolder.path.hasSuffix("/Library/Application Support/overhear/recordings"))
+}
+
+@Test func oldKeepAudioOffMeansKeepNone() {
+    #expect(SettingsStore.load(from: fileWith(#"{"keepAudio":false}"#)).keepAudioDays == 0)
+    #expect(SettingsStore.load(from: fileWith(#"{"keepAudio":true}"#)).keepAudioDays == 30)
 }

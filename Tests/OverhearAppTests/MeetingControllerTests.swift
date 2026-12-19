@@ -66,12 +66,13 @@ private func tmpDir() -> URL {
 
 @MainActor
 private func make(
-    folder: URL = tmpDir(), keepAudio: Bool = false, systemWide: Bool = false,
+    folder: URL = tmpDir(), keepAudioDays: Int = 0, systemWide: Bool = false,
     me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil, clock: Clock? = nil
 ) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
     var s = Settings.default
     s.outputFolder = folder
-    s.keepAudio = keepAudio
+    s.keepAudioDays = keepAudioDays
+    s.audioFolder = folder.appendingPathComponent("recordings", isDirectory: true)
     let meSrc = FakeSource(log: log), othersSrc = FakeSource(systemWide: systemWide, log: log)
     let meT = FakeTranscriber(me, log: log), othersT = FakeTranscriber(others, log: log)
     let c = MeetingController(
@@ -88,9 +89,10 @@ private func mdFiles(_ dir: URL) -> [URL] {
         .filter { $0.pathExtension == "md" }
 }
 
-private func cafFiles(_ dir: URL) -> [URL] {
+private func audioFiles(_ dir: URL) -> [URL] {
     let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)
-    return (e?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "caf" }
+    return (e?.allObjects as? [URL] ?? []).filter { ["caf", "m4a"].contains($0.pathExtension) }
+        .sorted { $0.path < $1.path }
 }
 
 @MainActor @Test func startStopWritesFileWithLines() async throws {
@@ -120,18 +122,24 @@ private func cafFiles(_ dir: URL) -> [URL] {
     #expect(!s.contains("] "))
 }
 
-@MainActor @Test func audioDeletedUnlessKeepAudio() async throws {
-    let (c1, me1, _, _, _, dir1) = make(keepAudio: false)
-    await c1.start(title: "a")
-    me1.sendSecond()
-    await c1.stop()
-    #expect(cafFiles(dir1).isEmpty)
+@MainActor @Test func audioDeletedWhenKeepingNone() async throws {
+    let (c, me, _, _, _, dir) = make(keepAudioDays: 0)
+    await c.start(title: "a")
+    me.sendSecond()
+    await c.stop()
+    #expect(audioFiles(dir).isEmpty)
+}
 
-    let (c2, me2, _, _, _, dir2) = make(keepAudio: true)
-    await c2.start(title: "b")
-    me2.sendSecond()
-    await c2.stop()
-    #expect(cafFiles(dir2).count == 2)
+@MainActor @Test func keptAudioIsCompressedOutsideTranscriptFolder() async throws {
+    let (c, me, others, _, _, dir) = make(keepAudioDays: 30)
+    await c.start(title: "b")
+    me.sendSecond()
+    others.sendSecond()
+    await c.stop()
+    let files = audioFiles(dir)
+    #expect(files.map(\.pathExtension) == ["m4a", "m4a"])
+    #expect(files.allSatisfy { $0.deletingLastPathComponent().lastPathComponent == "recordings" })
+    #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("audio").path))
 }
 
 @MainActor @Test func audioIsFedToTranscriber() async throws {
