@@ -108,3 +108,20 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
     let words = FinalTranscript.words(fromTokens: [(" The", 0, 0.2), (" rel", 0.3, 0.4), ("ease", 0.4, 0.5)])
     #expect(words.map(\.text) == ["The", "release"])
 }
+
+@Test func echoInsideLongerLineDropped() {
+    let mine = ["hi", "there", "I", "am", "here"].enumerated().map { w(Double($0.offset) * 0.4, $0.element) }
+    let echoed = ["To", "test", "your", "call", "quality,", "record"]
+    let others = echoed.enumerated().map { w(5 + Double($0.offset) * 0.4, $0.element) }
+    let heard = echoed.enumerated().map { w(5.2 + Double($0.offset) * 0.4, $0.element.lowercased()) }
+    let r = FinalTranscript.build(me: mine + heard + [w(8.5, "okay")], others: others,
+                                  turns: [turn(4.9, 8, "A")], myName: "Aaron")
+    #expect(r.lines.filter { $0.speaker == "Aaron" }.map(\.text) == ["hi there I am here", "okay"])
+}
+
+@Test func sharedSingleWordKept() {
+    let r = FinalTranscript.build(
+        me: [w(1, "yes"), w(1.3, "the"), w(1.6, "plan")], others: [w(1.2, "the")],
+        turns: [turn(1, 1.5, "A")], myName: "Aaron")
+    #expect(r.lines.first { $0.speaker == "Aaron" }?.text == "yes the plan")
+}

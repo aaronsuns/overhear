@@ -68,7 +68,7 @@ public enum FinalTranscript {
         }
         let otherLines = cut(labelled)
         let echoSource = otherLines.map { Segment(track: .others, start: $0.start, text: $0.text, isFinal: true) }
-        let myLines = cut(me.map { ($0, myName) }).filter {
+        let myLines = withoutEcho(me, others: others).flatMap { cut($0.map { ($0, myName) }) }.filter {
             !EchoDeduper.isEcho(me: Segment(track: .me, start: $0.start, text: $0.text, isFinal: true), others: echoSource)
         }
         let lines = (myLines.map { ($0, 0) } + otherLines.map { ($0, 1) })
@@ -77,6 +77,35 @@ public enum FinalTranscript {
         let used = Set(otherLines.map(\.speaker))
         let speakers = (myLines.isEmpty ? [] : [myName]) + order.compactMap { names[$0] }.filter(used.contains)
         return (lines, speakers)
+    }
+
+    /// Echo: this many of my words in a row that the others said at the same moment.
+    static let echoRun = 3
+    /// How far apart in time a word and its echo may be.
+    static let echoDelay: TimeInterval = 1.5
+
+    /// My words with the others' speech heard on my mic taken out, as the stretches between.
+    private static func withoutEcho(_ me: [TimedWord], others: [TimedWord]) -> [[TimedWord]] {
+        func norm(_ s: String) -> String { String(s.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains)) }
+        let heard = others.map { (norm($0.text), $0.start) }
+        let matched = me.map { w in
+            let t = norm(w.text)
+            return !t.isEmpty && heard.contains { $0.0 == t && abs($0.1 - w.start) <= echoDelay }
+        }
+        var groups: [[TimedWord]] = [[]]
+        var i = 0
+        while i < me.count {
+            var j = i
+            while j < me.count, matched[j] { j += 1 }
+            if j - i >= echoRun {
+                groups.append([])          // drop the run; what follows is a new line
+                i = j
+            } else {
+                groups[groups.count - 1].append(contentsOf: me[i..<max(j, i + 1)])
+                i = max(j, i + 1)
+            }
+        }
+        return groups.filter { !$0.isEmpty }
     }
 
     /// The turn that overlaps the word most; else the nearest one within `nearTurn`.
