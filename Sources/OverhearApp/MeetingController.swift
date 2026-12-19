@@ -15,6 +15,9 @@ public final class MeetingController: ObservableObject {
         case stopping
     }
 
+    /// Who started the current recording.
+    public enum Origin: Sendable { case manual, auto }
+
     public typealias Sources = (me: any CaptureSource, others: any CaptureSource, app: String)
 
     @Published public private(set) var state: State = .idle
@@ -23,6 +26,8 @@ public final class MeetingController: ObservableObject {
     @Published public private(set) var error: String?
     /// What is wrong with capture right now (a microphone that went away); nil when fine.
     @Published public private(set) var problem: String?
+    /// Who started the recording in progress; nil when idle.
+    @Published public private(set) var startedBy: Origin?
 
     public var settings: Settings
     private let makeSources: @MainActor () -> Sources
@@ -40,6 +45,8 @@ public final class MeetingController: ObservableObject {
     private var listeners: [Task<Void, Never>] = []
     private var segmentListeners: [Track: Task<Void, Never>] = [:]
     private var stopTask: Task<Void, Never>?
+    /// Set while discarding: the recording's audio is deleted, not kept.
+    private var discarding = false
     private var ticker: Task<Void, Never>?
     private var lastSpeech: Date?
 
@@ -62,9 +69,10 @@ public final class MeetingController: ObservableObject {
         return false
     }
 
-    public func start(title: String?) async {
+    public func start(title: String?, origin: Origin = .manual) async {
         guard state == .idle else { return }
         state = .starting
+        startedBy = origin
         error = nil
         problem = nil
         lines = []
@@ -137,6 +145,7 @@ public final class MeetingController: ObservableObject {
         } catch {
             self.error = "Could not start recording: \(error)"
             await teardown(deleteAudio: true)
+            startedBy = nil
             state = .idle
         }
     }
@@ -152,6 +161,19 @@ public final class MeetingController: ObservableObject {
         stopTask = t
         await t.value
         stopTask = nil
+    }
+
+    /// Stops the recording and deletes its transcript and audio ("don't record this one").
+    public func discard() async {
+        guard case let .recording(_, url) = state else { return }
+        let stem = url.deletingPathExtension().lastPathComponent
+        discarding = true
+        await stop()
+        discarding = false
+        try? FileManager.default.removeItem(at: url)
+        let audio = (try? FileManager.default.contentsOfDirectory(at: settings.audioFolder, includingPropertiesForKeys: nil)) ?? []
+        for f in audio where f.lastPathComponent.hasPrefix(stem + "-") { try? FileManager.default.removeItem(at: f) }
+        lines = []
     }
 
     /// True while recording or finishing one.
@@ -185,9 +207,11 @@ public final class MeetingController: ObservableObject {
             do { try writer?.finish(info: i, lines: lines) } catch { self.error = "Could not finish the transcript file: \(error)" }
         }
         let files = trackFiles.map(\.url)
-        await teardown(deleteAudio: settings.keepAudioDays <= 0)
-        if settings.keepAudioDays > 0 { await Self.compress(files) }
+        let keep = settings.keepAudioDays > 0 && !discarding
+        await teardown(deleteAudio: !keep)
+        if keep { await Self.compress(files) }
         AudioRetention.sweep(folder: settings.audioFolder, keepDays: settings.keepAudioDays)
+        startedBy = nil
         state = .idle
     }
 

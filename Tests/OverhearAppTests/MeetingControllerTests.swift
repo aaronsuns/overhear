@@ -72,7 +72,7 @@ private func tmpDir() -> URL {
 }
 
 @MainActor
-private func make(
+func make(
     folder: URL = tmpDir(), keepAudioDays: Int = 0, systemWide: Bool = false,
     me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil, clock: Clock? = nil
 ) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
@@ -91,12 +91,12 @@ private func make(
     return (c, meSrc, othersSrc, meT, othersT, folder)
 }
 
-private func mdFiles(_ dir: URL) -> [URL] {
+func mdFiles(_ dir: URL) -> [URL] {
     ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
         .filter { $0.pathExtension == "md" }
 }
 
-private func audioFiles(_ dir: URL) -> [URL] {
+func audioFiles(_ dir: URL) -> [URL] {
     let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)
     return (e?.allObjects as? [URL] ?? []).filter { ["caf", "m4a"].contains($0.pathExtension) }
         .sorted { $0.path < $1.path }
@@ -264,7 +264,7 @@ final class Clock: @unchecked Sendable {
 }
 
 /// Waits, up to `seconds`, for the controller to have seen something.
-@MainActor private func until(seconds: Double = 2, _ done: () -> Bool) async throws {
+@MainActor func until(seconds: Double = 2, _ done: () -> Bool) async throws {
     for _ in 0..<Int(seconds * 100) where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
     #expect(done())
 }
