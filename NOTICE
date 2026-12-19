@@ -1,0 +1,26 @@
+overhear
+Copyright 2026 Aaron Sun
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This software uses the following third-party components.
+
+FluidAudio (https://github.com/FluidInference/FluidAudio)
+  Apache License 2.0.
+
+The speech models below are not included in this repository or the app.
+They are downloaded from Hugging Face on first use and are governed by
+their own licences.
+
+Nemotron Labs Unified ASR 0.6B, by NVIDIA (live transcription)
+  https://huggingface.co/nvidia/nemotron-labs-unified-asr-0.6b
+  OpenMDW License Agreement, Version 1.1:
+  https://github.com/OpenMDW/OpenMDW/blob/main/1.1/LICENSE.OpenMDW-1.1
+  Downloaded as the Core ML conversion by FluidInference
+  (https://huggingface.co/FluidInference/nemotron-labs-unified-asr-0.6b-coreml),
+  an unofficial port not affiliated with or endorsed by NVIDIA.
+
+Parakeet TDT 0.6B v3, by NVIDIA (accurate pass, when enabled)
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+  Creative Commons Attribution 4.0 International (CC BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/
