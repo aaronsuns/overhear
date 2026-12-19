@@ -1,0 +1,122 @@
+import Foundation
+
+/// A recognised word with its place in the track, in seconds from meeting start.
+public struct TimedWord: Equatable, Sendable {
+    public let start: TimeInterval
+    public let end: TimeInterval
+    public let text: String
+
+    public init(start: TimeInterval, end: TimeInterval, text: String) {
+        self.start = start
+        self.end = end
+        self.text = text
+    }
+}
+
+/// A stretch of the others track where the diarizer heard one voice. `speaker` is its own id.
+public struct SpeakerTurn: Equatable, Sendable {
+    public let start: TimeInterval
+    public let end: TimeInterval
+    public let speaker: String
+
+    public init(start: TimeInterval, end: TimeInterval, speaker: String) {
+        self.start = start
+        self.end = end
+        self.speaker = speaker
+    }
+}
+
+/// Builds the after-the-meeting transcript: words from both tracks, the others' words split
+/// by voice into Speaker 1, Speaker 2…, cut into lines, echo dropped, in time order.
+public enum FinalTranscript {
+    /// A pause this long after a sentence's end starts a new line.
+    static let sentencePause: TimeInterval = 1.2
+    /// No line runs longer than this.
+    static let maxLine: TimeInterval = 30
+    /// A word outside every turn takes the nearest turn within this distance.
+    static let nearTurn: TimeInterval = 1.0
+
+    /// Joins sub-word tokens into words: a token starting with "▁" starts a new word.
+    public static func words(fromTokens tokens: [(token: String, start: TimeInterval, end: TimeInterval)]) -> [TimedWord] {
+        var out: [TimedWord] = []
+        for t in tokens {
+            let piece = t.token.replacingOccurrences(of: "▁", with: "")
+            if t.token.hasPrefix("▁") || out.isEmpty {
+                if !piece.isEmpty { out.append(TimedWord(start: t.start, end: t.end, text: piece)) }
+            } else if let last = out.popLast() {
+                out.append(TimedWord(start: last.start, end: t.end, text: last.text + piece))
+            }
+        }
+        return out
+    }
+
+    public static func build(me: [TimedWord], others: [TimedWord], turns: [SpeakerTurn], myName: String)
+        -> (lines: [TranscriptLine], speakers: [String])
+    {
+        // Others: each word gets a voice, then the diarizer's ids become Speaker 1… by first appearance.
+        var names: [String: String] = [:]
+        var order: [String] = []
+        var previous: String?
+        let labelled: [(TimedWord, String)] = others.map { word in
+            let id = speaker(of: word, turns: turns) ?? previous ?? turns.first?.speaker ?? "?"
+            previous = id
+            if names[id] == nil {
+                order.append(id)
+                names[id] = "Speaker \(order.count)"
+            }
+            return (word, names[id]!)
+        }
+        let otherLines = cut(labelled)
+        let echoSource = otherLines.map { Segment(track: .others, start: $0.start, text: $0.text, isFinal: true) }
+        let myLines = cut(me.map { ($0, myName) }).filter {
+            !EchoDeduper.isEcho(me: Segment(track: .me, start: $0.start, text: $0.text, isFinal: true), others: echoSource)
+        }
+        let lines = (myLines.map { ($0, 0) } + otherLines.map { ($0, 1) })
+            .sorted { ($0.0.start, $0.1) < ($1.0.start, $1.1) }
+            .map(\.0)
+        let used = Set(otherLines.map(\.speaker))
+        let speakers = (myLines.isEmpty ? [] : [myName]) + order.compactMap { names[$0] }.filter(used.contains)
+        return (lines, speakers)
+    }
+
+    /// The turn that overlaps the word most; else the nearest one within `nearTurn`.
+    private static func speaker(of w: TimedWord, turns: [SpeakerTurn]) -> String? {
+        var best: (overlap: TimeInterval, id: String)?
+        for t in turns {
+            let o = min(w.end, t.end) - max(w.start, t.start)
+            if o > 0, o > (best?.overlap ?? 0) { best = (o, t.speaker) }
+        }
+        if let b = best { return b.id }
+        var near: (gap: TimeInterval, id: String)?
+        for t in turns {
+            let gap = max(t.start - w.end, w.start - t.end)
+            if gap <= nearTurn, gap < (near?.gap ?? .infinity) { near = (gap, t.speaker) }
+        }
+        return near?.id
+    }
+
+    /// Cuts labelled words into lines: on a change of speaker, at a sentence end followed by a
+    /// pause, or when a line gets too long.
+    private static func cut(_ words: [(TimedWord, String)]) -> [TranscriptLine] {
+        var out: [TranscriptLine] = []
+        var current: [TimedWord] = []
+        var who = ""
+        func close() {
+            guard let first = current.first else { return }
+            out.append(TranscriptLine(start: first.start, speaker: who, text: current.map(\.text).joined(separator: " ")))
+            current = []
+        }
+        for (w, name) in words {
+            if let last = current.last, let first = current.first {
+                let sentenceEnd = last.text.last.map { ".?!".contains($0) } ?? false
+                if name != who || (sentenceEnd && w.start - last.end >= sentencePause) || w.start - first.start >= maxLine {
+                    close()
+                }
+            }
+            who = name
+            current.append(w)
+        }
+        close()
+        return out
+    }
+}

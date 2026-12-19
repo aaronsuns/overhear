@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import OverhearCore
+
+private func w(_ start: TimeInterval, _ text: String, _ dur: TimeInterval = 0.3) -> TimedWord {
+    TimedWord(start: start, end: start + dur, text: text)
+}
+
+private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> SpeakerTurn {
+    SpeakerTurn(start: start, end: end, speaker: id)
+}
+
+@Test func wordsJoinPieces() {
+    let words = FinalTranscript.words(fromTokens: [
+        ("▁re", 1.0, 1.1), ("cord", 1.1, 1.2), ("ing", 1.2, 1.3), ("▁now", 1.4, 1.6), (".", 1.6, 1.7),
+    ])
+    #expect(words == [TimedWord(start: 1.0, end: 1.3, text: "recording"), TimedWord(start: 1.4, end: 1.7, text: "now.")])
+}
+
+@Test func wordsFirstTokenWithoutBoundaryStartsWord() {
+    let words = FinalTranscript.words(fromTokens: [("Hi", 0, 0.2), ("▁there", 0.3, 0.5)])
+    #expect(words.map(\.text) == ["Hi", "there"])
+}
+
+@Test func othersSplitBySpeaker() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "Hello"), w(1.5, "all"), w(3, "Hi"), w(3.5, "Anna")],
+        turns: [turn(0.9, 2, "A"), turn(2.9, 4, "B")], myName: "Aaron")
+    #expect(r.lines == [
+        TranscriptLine(start: 1, speaker: "Speaker 1", text: "Hello all"),
+        TranscriptLine(start: 3, speaker: "Speaker 2", text: "Hi Anna"),
+    ])
+    #expect(r.speakers == ["Speaker 1", "Speaker 2"])
+}
+
+@Test func speakersNumberedByFirstAppearance() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "one"), w(3, "two"), w(5, "three")],
+        turns: [turn(0, 2, "S3"), turn(2.5, 4, "S0"), turn(4.5, 6, "S3")], myName: "Me")
+    #expect(r.lines.map(\.speaker) == ["Speaker 1", "Speaker 2", "Speaker 1"])
+}
+
+@Test func sentencePauseBreaksLine() {
+    let r = FinalTranscript.build(
+        me: [w(1, "Done."), w(3, "Next"), w(3.4, "one."), w(3.9, "Go")], others: [], turns: [], myName: "Me")
+    // 1.3 → 3.0 is a pause after a full stop; 3.7 → 3.9 is too short a pause.
+    #expect(r.lines.map(\.text) == ["Done.", "Next one. Go"])
+    #expect(r.lines.map(\.start) == [1, 3])
+}
+
+@Test func pauseWithoutSentenceEndKeepsLine() {
+    let r = FinalTranscript.build(me: [w(1, "and"), w(4, "then")], others: [], turns: [], myName: "Me")
+    #expect(r.lines.map(\.text) == ["and then"])
+}
+
+@Test func longLineCapped30s() {
+    let words = (0..<40).map { w(Double($0), "word") }
+    let r = FinalTranscript.build(me: words, others: [], turns: [], myName: "Me")
+    #expect(r.lines.count == 2)
+    #expect(r.lines[1].start == 30)
+}
+
+@Test func wordWithoutTurnFollowsPrevious() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "one"), w(2, "two"), w(10, "far")],
+        turns: [turn(0, 1.5, "A"), turn(1.8, 2.5, "B")], myName: "Me")
+    #expect(r.lines.map(\.speaker) == ["Speaker 1", "Speaker 2"])
+    #expect(r.lines.last?.text == "two far")
+}
+
+@Test func wordNearATurnTakesIt() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "one"), w(5, "two")],
+        turns: [turn(0, 2, "A"), turn(5.5, 7, "B")], myName: "Me")
+    #expect(r.lines.map(\.speaker) == ["Speaker 1", "Speaker 2"])
+}
+
+@Test func noTurnsMeansSpeaker1() {
+    let r = FinalTranscript.build(me: [], others: [w(1, "hello")], turns: [], myName: "Me")
+    #expect(r.lines == [TranscriptLine(start: 1, speaker: "Speaker 1", text: "hello")])
+}
+
+@Test func echoOfOthersDropped() {
+    let others = [w(1, "the"), w(1.2, "release"), w(1.4, "is"), w(1.6, "on"), w(1.8, "Friday.")]
+    let me = [w(1.3, "the"), w(1.5, "release"), w(1.7, "is"), w(1.9, "on"), w(2.1, "Friday."),
+              w(8, "Sounds"), w(8.3, "good.")]
+    let r = FinalTranscript.build(me: me, others: others, turns: [turn(0, 3, "A")], myName: "Aaron")
+    #expect(r.lines.map(\.speaker) == ["Speaker 1", "Aaron"])
+    #expect(r.lines.last?.text == "Sounds good.")
+}
+
+@Test func mergedInTimeOrder() {
+    let r = FinalTranscript.build(
+        me: [w(2, "mine")], others: [w(1, "first"), w(3, "third")],
+        turns: [turn(0, 1.5, "A"), turn(2.5, 4, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["first", "mine", "third"])
+    #expect(r.speakers == ["Aaron", "Speaker 1", "Speaker 2"])
+}
+
+@Test func emptyInputsGiveNoLines() {
+    let r = FinalTranscript.build(me: [], others: [], turns: [turn(0, 1, "A")], myName: "Me")
+    #expect(r.lines.isEmpty)
+    #expect(r.speakers.isEmpty)
+}
