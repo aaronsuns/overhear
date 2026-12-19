@@ -17,7 +17,7 @@ if args.count >= 3, args[1] == "activity", let seconds = Int(args[2]) {
         let event = detector.observe(input: a.input, output: a.output, at: Double(t)).map { " -> \($0)" } ?? ""
         print("\(Date().formatted(date: .omitted, time: .standard)) mic=\(a.input ? 1 : 0) sound=\(a.output ? 1 : 0) \(a.app ?? "-")\(event)")
         fflush(stdout)
-        Thread.sleep(forTimeInterval: 1)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
     }
     exit(0)
 }
