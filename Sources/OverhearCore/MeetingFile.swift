@@ -1,7 +1,7 @@
 import Foundation
 
 public struct MeetingInfo: Sendable, Equatable {
-    public enum Status: String, Sendable { case live, final }
+    public enum Status: String, Sendable { case live, processing, final }
 
     public var title: String
     public var start: Date
@@ -68,13 +68,68 @@ public enum MeetingFile {
         return candidate
     }
 
+    /// A string as a quoted YAML value.
+    public static func yamlString(_ s: String) -> String {
+        let data = try! JSONEncoder().encode(s)
+        return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")
+    }
+
+    /// A list of strings as a YAML flow list.
+    public static func yamlList(_ a: [String]) -> String { "[" + a.map(yamlString).joined(separator: ", ") + "]" }
+
+    /// The `status:` in a meeting file's front matter; nil if the file is missing or has none.
+    public static func status(of url: URL) -> MeetingInfo.Status? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8), let (header, _) = split(text) else { return nil }
+        for line in header.split(separator: "\n") where line.hasPrefix("status: ") {
+            return MeetingInfo.Status(rawValue: String(line.dropFirst("status: ".count)))
+        }
+        return nil
+    }
+
+    /// Sets front-matter fields (`value` is written as is: use `yamlString`/`yamlList`) and,
+    /// when `lines` is given, replaces the body with them in time order. Throws, and writes
+    /// nothing, if the file is gone: a transcript deleted meanwhile stays deleted.
+    public static func rewrite(url: URL, lines: [TranscriptLine]?, set fields: [String: String]) throws {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        guard let (header, oldBody) = split(text) else { throw CocoaError(.fileReadCorruptFile) }
+        var fm = header.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        for key in fields.keys.sorted() {
+            let line = "\(key): \(fields[key]!)"
+            if let i = fm.firstIndex(where: { $0.hasPrefix("\(key): ") || $0 == "\(key):" }) {
+                fm[i] = line
+            } else {
+                fm.append(line)
+            }
+        }
+        let body: String
+        if let lines {
+            let sorted = lines.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+            body = sorted.isEmpty ? "" : "\n" + sorted.map { $0.element.rendered() }.joined(separator: "\n\n") + "\n"
+        } else {
+            body = oldBody
+        }
+        let out = "---\n" + fm.joined(separator: "\n") + "\n---\n" + body
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
+        try Data(out.utf8).write(to: tmp, options: .atomic)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw CocoaError(.fileNoSuchFile)
+        }
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+    }
+
+    /// Front-matter fields (without the "---" lines) and the body after them.
+    private static func split(_ text: String) -> (String, String)? {
+        guard text.hasPrefix("---\n"),
+              let r = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex)
+        else { return nil }
+        let header = String(text[text.index(text.startIndex, offsetBy: 4)..<r.lowerBound])
+        return (header, String(text[r.upperBound...]))
+    }
+
     static func frontMatter(_ i: MeetingInfo) -> String {
         let iso = ISO8601DateFormatter()
-        func q(_ s: String) -> String {
-            let data = try! JSONEncoder().encode(s)
-            return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")
-        }
-        func list(_ a: [String]) -> String { "[" + a.map(q).joined(separator: ", ") + "]" }
+        let q = yamlString, list = yamlList
         return """
         ---
         title: \(q(i.title))

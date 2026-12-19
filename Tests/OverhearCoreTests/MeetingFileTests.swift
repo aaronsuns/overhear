@@ -104,3 +104,56 @@ private func info(_ title: String = "Weekly sync") -> MeetingInfo {
     let s = try String(contentsOf: u, encoding: .utf8)
     #expect(s.hasSuffix("---\n\n[00:00:02] Me: first\n\n[00:00:04] Others: second\n"))
 }
+
+// MARK: - Rewriting after the final pass
+
+private func writtenFile(status: MeetingInfo.Status = .processing) throws -> URL {
+    var i = info()
+    i.status = status
+    let u = tmpDir().appendingPathComponent("m.md")
+    let w = try MarkdownWriter(url: u, info: i)
+    try w.finish(info: i, lines: [TranscriptLine(start: 1, speaker: "Others", text: "live text")])
+    return u
+}
+
+@Test func statusReadsProcessing() throws {
+    #expect(MeetingFile.status(of: try writtenFile()) == .processing)
+    #expect(MeetingFile.status(of: try writtenFile(status: .final)) == .final)
+    #expect(MeetingFile.status(of: tmpDir().appendingPathComponent("none.md")) == nil)
+}
+
+@Test func rewriteReplacesFieldsAndBody() throws {
+    let u = try writtenFile()
+    try MeetingFile.rewrite(url: u, lines: [
+        TranscriptLine(start: 5, speaker: "Speaker 2", text: "later"),
+        TranscriptLine(start: 2, speaker: "Speaker 1", text: "earlier"),
+    ], set: ["status": "final", "speakers": MeetingFile.yamlList(["Speaker 1", "Speaker 2"])])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("status: final\n"))
+    #expect(text.contains("speakers: [\"Speaker 1\", \"Speaker 2\"]\n"))
+    #expect(!text.contains("live text"))
+    #expect(text.hasSuffix("---\n\n[00:00:02] Speaker 1: earlier\n\n[00:00:05] Speaker 2: later\n"))
+    #expect(text.contains("title: \"Weekly sync\"\n"))
+}
+
+@Test func rewriteAddsMissingField() throws {
+    let u = try writtenFile()
+    try MeetingFile.rewrite(url: u, lines: nil, set: ["final_pass_error": MeetingFile.yamlString("boom")])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("final_pass_error: \"boom\"\n---\n"))
+}
+
+@Test func rewriteKeepsBodyWhenLinesNil() throws {
+    let u = try writtenFile()
+    try MeetingFile.rewrite(url: u, lines: nil, set: ["status": "final"])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("[00:00:01] Others: live text"))
+    #expect(MeetingFile.status(of: u) == .final)
+}
+
+@Test func rewriteOfDeletedFileThrowsAndCreatesNothing() throws {
+    let u = try writtenFile()
+    try FileManager.default.removeItem(at: u)
+    #expect(throws: (any Error).self) { try MeetingFile.rewrite(url: u, lines: [], set: ["status": "final"]) }
+    #expect(!FileManager.default.fileExists(atPath: u.path))
+}
