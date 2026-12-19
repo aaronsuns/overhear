@@ -76,7 +76,7 @@ private func lib(_ pairs: (String, [Float])...) -> VoiceLibrary {
     #expect(VoiceLibrary.load(from: dir.appendingPathComponent("none.json")) == VoiceLibrary())
     let bad = dir.appendingPathComponent("bad.json")
     try Data("{not json".utf8).write(to: bad)
-    #expect(VoiceLibrary.load(from: bad) == VoiceLibrary())
+    #expect(VoiceLibrary.load(from: bad) == VoiceLibrary())   // and moved aside, see below
 }
 
 @Test func saveLoadRoundTrip() throws {
@@ -103,4 +103,25 @@ private func lib(_ pairs: (String, [Float])...) -> VoiceLibrary {
     #expect(!VoiceLibrary.isValidName("  "))
     #expect(!VoiceLibrary.isValidName("Anna: PM"))
     #expect(!VoiceLibrary.isValidName("Anna\nBerg"))
+}
+
+@Test func unreadableLibraryIsKeptAside() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let url = dir.appendingPathComponent("voices.json")
+    try Data("{future format".utf8).write(to: url)
+    #expect(VoiceLibrary.load(from: url) == VoiceLibrary())
+    let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    #expect(files.contains { $0.hasPrefix("voices.json.unreadable") })
+    #expect(!files.contains("voices.json"))
+}
+
+@Test func unlearnRemovesSource() {
+    var l = VoiceLibrary()
+    l.learn(name: "Anna", source: "a", embedding: v(0))
+    l.learn(name: "Anna", source: "b", embedding: v(1))
+    l.unlearn(source: "a")
+    #expect(l.voices[0].samples.map(\.source) == ["b"])
+    l.unlearn(source: "b")
+    #expect(l.voices.isEmpty)
 }

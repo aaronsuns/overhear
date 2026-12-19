@@ -126,15 +126,49 @@ private let body = "\n[00:00:01] Aaron: Hi all.\n\n[00:00:03] Speaker 1: Hello.\
     #expect(SpeakerNaming.samples(for: "Speaker 1", in: Array(lines.prefix(1))).map(\.start) == [1])
 }
 
-@Test func sweepRemovesOldAndOrphanedVoices() throws {
+@Test func renamingBackToPlaceholderUnlearns() throws {
     let f = Folders()
-    let kept = try f.meeting("2026-12-19-0900-b", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
+    let md = try f.meeting("2026-12-19-0900-b", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
+    var library = VoiceLibrary()
+    library.learn(name: "Anna", source: "other/Speaker 1", embedding: axis(1))
+    try SpeakerNaming.apply(transcript: md, names: ["Speaker 1": "Anna"], library: &library, voicesFolder: f.voices)
+    #expect(library.voices[0].samples.count == 2)
+    try SpeakerNaming.apply(transcript: md, names: ["Anna": "Speaker 1"], library: &library, voicesFolder: f.voices)
+    #expect(library.voices[0].samples.map(\.source) == ["other/Speaker 1"])
+    #expect(try String(contentsOf: md, encoding: .utf8).contains("[00:00:03] Speaker 1: Hello.\n"))
+}
+
+@Test func unchangedNamesAreNotLearnedAgain() throws {
+    let f = Folders()
+    // The pass recognised Anna; the user forgot her, then named Speaker 2 in the same meeting.
+    let md = try f.meeting("2026-12-19-0900-b", speakers: ["Anna", "Speaker 2"],
+                           body: "\n[00:00:03] Anna: Hello.\n\n[00:00:05] Speaker 2: Morning.\n",
+                           voices: [("Anna", "Anna", 0), ("Speaker 2", "Speaker 2", 1)])
+    var library = VoiceLibrary()
+    try SpeakerNaming.apply(transcript: md, names: ["Anna": "Anna", "Speaker 2": "Bo"], library: &library, voicesFolder: f.voices)
+    #expect(library.voices.map(\.name) == ["Bo"])
+}
+
+@Test func myNameIsRejected() throws {
+    let f = Folders()
+    let md = try f.meeting("2026-12-19-0900-b", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
+    var library = VoiceLibrary()
+    #expect(throws: SpeakerNaming.InvalidName.self) {
+        try SpeakerNaming.apply(transcript: md, names: ["Speaker 1": "Aaron"], myName: "Aaron",
+                                library: &library, voicesFolder: f.voices)
+    }
+    #expect(library.voices.isEmpty)
+}
+
+@Test func sweepKeepsVoicesOfMissingTranscriptsUntilOld() throws {
+    let f = Folders()
+    let recent = try f.meeting("2026-12-19-0900-b", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
     let old = try f.meeting("2026-10-01-0900-a", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
-    let orphan = try f.meeting("2026-12-19-1000-c", speakers: ["Speaker 1"], body: body, voices: [("Speaker 1", "Speaker 1", 0)])
-    try FileManager.default.removeItem(at: orphan)
-    let oldVoices = MeetingVoices.url(for: old, in: f.voices)
-    try FileManager.default.setAttributes([.modificationDate: Date() - 40 * 86_400], ofItemAtPath: oldVoices.path)
-    SpeakerNaming.sweep(outputFolder: f.out, voicesFolder: f.voices, keepDays: 30)
-    let left = try FileManager.default.contentsOfDirectory(atPath: f.voices.path).sorted()
-    #expect(left == [MeetingVoices.url(for: kept, in: f.voices).lastPathComponent])
+    // An unmounted or evicted transcripts folder must not cost the voices.
+    try FileManager.default.removeItem(at: recent)
+    let now = ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z")!
+    SpeakerNaming.sweep(outputFolder: f.out, voicesFolder: f.voices, keepDays: 30, now: now)
+    let left = try FileManager.default.contentsOfDirectory(atPath: f.voices.path)
+    #expect(left == [MeetingVoices.url(for: recent, in: f.voices).lastPathComponent])
+    _ = old
 }

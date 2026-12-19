@@ -5,6 +5,7 @@ import SwiftUI
 public struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var appsText = ""
+    @State private var forgetError: String?
 
     public init(model: AppModel) { self.model = model }
 
@@ -30,9 +31,12 @@ public struct SettingsView: View {
                         Text(v.name)
                         Text(v.samples.count == 1 ? "1 meeting" : "\(v.samples.count) meetings").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Forget") { model.forgetVoice(v.name) }
+                        Button("Forget") {
+                            do { try model.forgetVoice(v.name) } catch { forgetError = error.localizedDescription }
+                        }
                     }
                 }
+                if let e = forgetError { Text("Couldn't forget the voice: \(e)").font(.caption).foregroundStyle(.red) }
                 Text("Voices are kept only on this Mac, as numbers that describe how each person sounds, not as audio.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

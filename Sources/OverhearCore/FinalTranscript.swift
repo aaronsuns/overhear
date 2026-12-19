@@ -84,7 +84,7 @@ public enum FinalTranscript {
             previous = id
             if names[id] == nil {
                 order.append(id)
-                if let k = known[id] {
+                if let k = known[id], k != myName {   // the others track is never you
                     names[id] = k
                 } else {
                     unnamed += 1

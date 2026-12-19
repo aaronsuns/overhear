@@ -165,3 +165,9 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
         turns: [turn(0, 2, "A"), turn(2.5, 4, "B")], myName: "Me", known: ["B": "Bo"])
     #expect(r.voiceIDs == ["Speaker 1": "A", "Bo": "B"])
 }
+
+@Test func knownNameEqualToMineIsIgnored() {
+    let r = FinalTranscript.build(
+        me: [w(0.2, "Hey")], others: [w(1, "one")], turns: [turn(0, 2, "A")], myName: "Aaron", known: ["A": "Aaron"])
+    #expect(r.lines.map(\.speaker) == ["Aaron", "Speaker 1"])
+}

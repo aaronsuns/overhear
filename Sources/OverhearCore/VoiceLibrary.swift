@@ -76,6 +76,12 @@ public struct VoiceLibrary: Codable, Equatable, Sendable {
         voices.removeAll { $0.samples.isEmpty }
     }
 
+    /// Takes back the sample learned from `source` (a speaker that was named wrongly).
+    public mutating func unlearn(source: String) {
+        for i in voices.indices { voices[i].samples.removeAll { $0.source == source } }
+        voices.removeAll { $0.samples.isEmpty }
+    }
+
     public mutating func forget(_ name: String) {
         voices.removeAll { $0.name == name }
     }
@@ -94,11 +100,15 @@ public struct VoiceLibrary: Codable, Equatable, Sendable {
     /// Where each meeting's voices are kept, for naming them afterwards.
     public static var meetingsFolder: URL { appSupport.appendingPathComponent("voices", isDirectory: true) }
 
-    /// An empty library when the file is missing or unreadable.
+    /// An empty library when the file is missing or unreadable. An unreadable file is moved
+    /// aside (`voices.json.unreadable-<time>`) rather than overwritten by the next save.
     public static func load(from url: URL = defaultURL) -> VoiceLibrary {
-        guard let data = try? Data(contentsOf: url),
-              let l = try? JSONDecoder().decode(VoiceLibrary.self, from: data) else { return VoiceLibrary() }
-        return l
+        guard let data = try? Data(contentsOf: url) else { return VoiceLibrary() }
+        if let l = try? JSONDecoder().decode(VoiceLibrary.self, from: data) { return l }
+        let aside = url.deletingLastPathComponent()
+            .appendingPathComponent("\(url.lastPathComponent).unreadable-\(Int(Date().timeIntervalSince1970))")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return VoiceLibrary()
     }
 
     public func save(to url: URL = defaultURL) throws {

@@ -54,7 +54,8 @@ public struct NameSpeakersView: View {
         .frame(width: 480, height: 520, alignment: .topLeading)
         .onAppear(perform: reload)
         .onChange(of: selected) { loadRows() }
-        .onChange(of: finalPass.current) { _, now in if now == nil { reload() } }
+        // A pass finishing adds a meeting to the list; names being typed are left alone.
+        .onChange(of: finalPass.current) { _, now in if now == nil { refreshMeetings() } }
         .onDisappear { player.stop() }
     }
 
@@ -72,13 +73,18 @@ public struct NameSpeakersView: View {
                         .buttonStyle(.borderless)
                     }
                 }
-                ForEach(row.wrappedValue.samples, id: \.start) { l in
+                ForEach(Array(row.wrappedValue.samples.enumerated()), id: \.offset) { _, l in
                     Text("“\(l.text)”").italic().foregroundStyle(.secondary).lineLimit(2)
                 }
                 TextField("Name", text: row.name).textFieldStyle(.roundedBorder).onSubmit(save)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func refreshMeetings() {
+        meetings = SpeakerNaming.meetings(outputFolder: model.settings.outputFolder)
+        if selected == nil, let first = meetings.first { selected = first }   // onChange loads its rows
     }
 
     private func reload() {
@@ -104,7 +110,9 @@ public struct NameSpeakersView: View {
             loadRows()
             message = ("Saved.", true)
         } catch let e as SpeakerNaming.InvalidName {
-            message = ("“\(e.name)” can't be used: a name can't contain a colon or a line break.", false)
+            message = e.name == model.settings.myName.trimmingCharacters(in: .whitespaces)
+                ? ("“\(e.name)” is your own name, used for your microphone. Pick another name.", false)
+                : ("“\(e.name)” can't be used: a name can't contain a colon or a line break.", false)
         } catch {
             message = ("Couldn't save: \(error.localizedDescription)", false)
         }

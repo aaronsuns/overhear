@@ -78,11 +78,12 @@ recognise (each one shows a couple of things they said, and **Listen** plays a f
 the meeting's audio is kept). The transcript is rewritten with the names, and overhear remembers
 the voices: in later meetings a voice that sounds close enough to a named one gets that name by
 itself, and the others stay `Speaker 1`, `Speaker 2`… If the pass split one person into two
-voices, give both the same name. A wrong name can be corrected the same way.
+voices, give both the same name. A wrong name can be corrected the same way; typing `Speaker 1`
+back takes the voice out of the library again. Your own name is kept for your microphone.
 
 Voices are kept only on this Mac, as numbers that describe how a person sounds (not audio):
 named voices in `~/Library/Application Support/overhear/voices.json`, each meeting's voices for
-30 days in `voices/` beside it. **Settings → Voices** lists the names and forgets one.
+30 days after the meeting in `voices/` beside it. **Settings → Voices** lists the names and forgets one.
 
 Each meeting's audio is kept for 30 days, compressed (a few MB an hour), in a separate folder, so
 a meeting can be transcribed again with a better model. It never goes into the transcripts

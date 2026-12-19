@@ -88,15 +88,15 @@ public final class AppModel: ObservableObject {
     /// Names the speakers of `transcript` (label → name) and remembers their voices.
     public func nameSpeakers(in transcript: URL, names: [String: String]) throws {
         var library = VoiceLibrary.load()
-        try SpeakerNaming.apply(transcript: transcript, names: names, library: &library)
+        try SpeakerNaming.apply(transcript: transcript, names: names, myName: settings.myName, library: &library)
         try library.save()
         voiceLibrary = library
     }
 
-    public func forgetVoice(_ name: String) {
+    public func forgetVoice(_ name: String) throws {
         var library = VoiceLibrary.load()
         library.forget(name)
-        try? library.save()
+        try library.save()
         voiceLibrary = library
     }
 

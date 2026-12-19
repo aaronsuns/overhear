@@ -305,3 +305,14 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     await q.idle()
     #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("voices/2026-12-19-1000-sync.json").path))
 }
+
+@MainActor @Test func passWithoutVoicesRemovesStaleVoices() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let stale = dir.appendingPathComponent("voices/2026-12-19-1000-sync.json")
+    try MeetingVoices.save([MeetingVoice(id: "Speaker 1", label: "Speaker 1", embedding: [1])], to: stale)
+    let q = queue(dir)
+    q.enqueue(md)
+    await q.idle()
+    #expect(!FileManager.default.fileExists(atPath: stale.path))
+}

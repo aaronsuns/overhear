@@ -95,6 +95,9 @@ public final class FinalPassQueue: ObservableObject {
             return giveUp("the pass stopped overhear last time, so it was not run again")
         }
         try? MeetingFile.rewrite(url: url, lines: nil, set: [Self.attemptField: "1"])
+        // Voices of an earlier meeting with the same file name must not be offered for this one.
+        let voicesURL = MeetingVoices.url(for: url, in: voicesFolder)
+        try? fm.removeItem(at: voicesURL)
 
         // Runs until done; stopped when a meeting starts (it runs again afterwards) or the
         // transcript is deleted.
@@ -123,7 +126,7 @@ public final class FinalPassQueue: ObservableObject {
             // Kept so the speakers can be named afterwards.
             if !r.voices.isEmpty {
                 let voices = r.voices.keys.sorted().map { MeetingVoice(id: $0, label: $0, embedding: r.voices[$0]!) }
-                try? MeetingVoices.save(voices, to: MeetingVoices.url(for: url, in: voicesFolder))
+                try? MeetingVoices.save(voices, to: voicesURL)
             }
         case .failure where job.isCancelled:
             // A meeting started: try again once it is over.
@@ -133,6 +136,7 @@ public final class FinalPassQueue: ObservableObject {
         case let .failure(error):
             giveUp("\(error)")
         }
+        SpeakerNaming.sweep(outputFolder: s.outputFolder, voicesFolder: voicesFolder)
         if s.keepAudioDays == 0 {
             for f in [audio.me, audio.others].compactMap({ $0 }) { try? fm.removeItem(at: f) }
         }

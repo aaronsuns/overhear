@@ -37,43 +37,57 @@ public enum SpeakerNaming {
         return Array((long.isEmpty ? theirs : long).prefix(count))
     }
 
-    /// Applies `names` (current label → typed name). A blank name leaves the label as it is;
-    /// a name that cannot be a speaker throws before anything is changed. Every voice that
-    /// ends up with a real name is learned (again) from this meeting.
-    public static func apply(transcript: URL, names: [String: String], library: inout VoiceLibrary,
-                             voicesFolder: URL = VoiceLibrary.meetingsFolder) throws {
+    /// Applies `names` (current label → typed name). A blank or unchanged name leaves the label
+    /// as it is; a name that cannot be a speaker, or is `myName` (your own track), throws before
+    /// anything is changed. Only voices renamed in this call change the library: a real name is
+    /// learned from this meeting, a "Speaker N" takes back what was learned from it.
+    public static func apply(transcript: URL, names: [String: String], myName: String = "",
+                             library: inout VoiceLibrary, voicesFolder: URL = VoiceLibrary.meetingsFolder) throws {
         let voicesURL = MeetingVoices.url(for: transcript, in: voicesFolder)
         var voices = MeetingVoices.load(voicesURL)
+        let me = myName.trimmingCharacters(in: .whitespaces)
         var renames: [String: String] = [:]
         for (label, typed) in names {
             let name = typed.trimmingCharacters(in: .whitespaces)
             if name.isEmpty || name == label { continue }
-            guard VoiceLibrary.isValidName(name) else { throw InvalidName(name: name) }
+            guard VoiceLibrary.isValidName(name), me.isEmpty || name != me else { throw InvalidName(name: name) }
             renames[label] = name
         }
-        if !renames.isEmpty {
-            try MeetingFile.renameSpeakers(url: transcript, renames)
-            for i in voices.indices { voices[i].label = renames[voices[i].label] ?? voices[i].label }
-            try MeetingVoices.save(voices, to: voicesURL)
-        }
+        guard !renames.isEmpty else { return }
+        try MeetingFile.renameSpeakers(url: transcript, renames)
         let stem = transcript.deletingPathExtension().lastPathComponent
-        for v in voices where !isPlaceholder(v.label) {
-            library.learn(name: v.label, source: "\(stem)/\(v.id)", embedding: v.embedding)
+        for i in voices.indices {
+            guard let name = renames[voices[i].label] else { continue }
+            voices[i].label = name
+            let source = "\(stem)/\(voices[i].id)"
+            if isPlaceholder(name) {
+                library.unlearn(source: source)
+            } else {
+                library.learn(name: name, source: source, embedding: voices[i].embedding)
+            }
         }
+        try MeetingVoices.save(voices, to: voicesURL)
     }
 
-    /// Removes saved meeting voices whose transcript is gone or that are older than `keepDays`.
+    /// The meeting's date from its file name (`YYYY-MM-DD-HHMM-…`), in local time.
+    static func date(ofStem stem: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd-HHmm"
+        return f.date(from: String(stem.prefix(15)))
+    }
+
+    /// Removes saved meeting voices older than `keepDays`, by the meeting's date. Voices of a
+    /// transcript that can't be seen are kept: its folder may just not be mounted yet.
     public static func sweep(outputFolder: URL, voicesFolder: URL = VoiceLibrary.meetingsFolder, keepDays: Int = 30,
                              now: Date = Date()) {
         let fm = FileManager.default
         let files = (try? fm.contentsOfDirectory(at: voicesFolder, includingPropertiesForKeys: [.contentModificationDateKey]))
             ?? []
         for f in files where f.pathExtension == "json" {
-            let transcript = outputFolder.appendingPathComponent(f.deletingPathExtension().lastPathComponent + ".md")
-            let date = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
-            if !fm.fileExists(atPath: transcript.path) || now.timeIntervalSince(date) > Double(keepDays) * 86_400 {
-                try? fm.removeItem(at: f)
-            }
+            let date = date(ofStem: f.deletingPathExtension().lastPathComponent)
+                ?? (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
+            if now.timeIntervalSince(date) > Double(keepDays) * 86_400 { try? fm.removeItem(at: f) }
         }
     }
 }
