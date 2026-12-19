@@ -50,3 +50,10 @@ private func feed(_ b: inout SentenceBuilder, _ tokens: [(String, Double)]) -> [
     #expect(b.idle(audioTime: 29.0).map(\.text) == ["what is the quality"])
     #expect(b.pendingText == nil)
 }
+
+@Test func sentenceEndCarried() {
+    var b = SentenceBuilder()
+    let done = feed(&b, [("▁hello", 1.0), ("▁there", 1.4), (".", 1.7)])
+    #expect(done.first?.start == 1.0)
+    #expect(done.first?.end == 1.7 + 0.1)
+}

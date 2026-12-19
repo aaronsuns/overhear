@@ -9,6 +9,8 @@ struct SentenceBuilder {
     struct Sentence: Equatable {
         var start: TimeInterval
         var text: String
+        /// When its last piece ended.
+        var end: TimeInterval = 0
     }
 
     /// A pause this long before a new word ends the sentence even without punctuation.
@@ -59,7 +61,7 @@ struct SentenceBuilder {
     /// Ends the unfinished sentence, if any.
     mutating func flush() -> [Sentence] {
         guard let text = pendingText else { return [] }
-        let s = Sentence(start: start, text: text)
+        let s = Sentence(start: start, text: text, end: lastEnd)
         words.removeAll()
         return [s]
     }

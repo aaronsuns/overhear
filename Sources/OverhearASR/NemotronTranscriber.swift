@@ -57,7 +57,7 @@ public actor NemotronTranscriber: Transcriber {
         for t in tokens { done += builder.add(token: t.token, start: t.startTime, end: t.endTime) }
         done += final ? builder.flush() : builder.idle(audioTime: audioSeconds)
         for s in done {
-            continuation.yield(Segment(track: track, start: offset + s.start, text: s.text, isFinal: true))
+            continuation.yield(Segment(track: track, start: offset + s.start, end: offset + s.end, text: s.text, isFinal: true))
         }
         if !final, !tokens.isEmpty, let text = builder.pendingText, let start = builder.pendingStart {
             continuation.yield(Segment(track: track, start: offset + start, text: text, isFinal: false))

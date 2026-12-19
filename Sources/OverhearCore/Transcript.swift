@@ -8,12 +8,15 @@ public enum Track: String, Codable, Sendable {
 public struct Segment: Equatable, Sendable {
     public let track: Track
     public let start: TimeInterval
+    /// When the last word ended, if the model said.
+    public let end: TimeInterval?
     public let text: String
     public let isFinal: Bool
 
-    public init(track: Track, start: TimeInterval, text: String, isFinal: Bool) {
+    public init(track: Track, start: TimeInterval, end: TimeInterval? = nil, text: String, isFinal: Bool) {
         self.track = track
         self.start = start
+        self.end = end
         self.text = text
         self.isFinal = isFinal
     }
@@ -74,7 +77,7 @@ public struct Transcript: Sendable {
         let text = String(s.text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars
             .drop { Self.leading.contains($0) || CharacterSet.whitespaces.contains($0) })
         guard text.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains) else { return [] }
-        let s = Segment(track: s.track, start: s.start, text: text, isFinal: true)
+        let s = Segment(track: s.track, start: s.start, end: s.end, text: text, isFinal: true)
         switch s.track {
         case .others:
             recentOthers.append((s, arrival))
@@ -89,24 +92,30 @@ public struct Transcript: Sendable {
     private static let leading = CharacterSet(charactersIn: ",.;:")
 
     /// Emits held segments whose echo window has passed at meeting time `now`, in time order.
-    public mutating func flush(now: TimeInterval) -> [TranscriptLine] {
+    /// `label` names the voice heard on the others track between a line's start and end (its
+    /// arrival when the model gave no end); nil keeps `othersName`.
+    public mutating func flush(now: TimeInterval,
+                               label: ((_ start: TimeInterval, _ end: TimeInterval) -> String?)? = nil)
+        -> [TranscriptLine]
+    {
         held.sort { $0.seg.start < $1.seg.start }
         let n = held.firstIndex { $0.arrival + EchoDeduper.window > now } ?? held.count
-        let ready = held.prefix(n).map(\.seg)
+        let ready = held.prefix(n)
         held.removeFirst(n)
         recentOthers.removeAll { $0.arrival + 2 * EchoDeduper.window < now }
-        let out = ready.map {
-            TranscriptLine(
-                start: $0.start,
-                speaker: $0.track == .me ? myName : othersName,
-                text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let out = ready.map { h in
+            let s = h.seg
+            let who = s.track == .me ? myName : (label?(s.start, max(s.end ?? h.arrival, s.start)) ?? othersName)
+            return TranscriptLine(start: s.start, speaker: who, text: s.text.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         lines.append(contentsOf: out)
         return out
     }
 
     /// Emits everything still held (meeting end).
-    public mutating func flushAll() -> [TranscriptLine] {
-        flush(now: .greatestFiniteMagnitude)
+    public mutating func flushAll(label: ((_ start: TimeInterval, _ end: TimeInterval) -> String?)? = nil)
+        -> [TranscriptLine]
+    {
+        flush(now: .greatestFiniteMagnitude, label: label)
     }
 }
