@@ -197,8 +197,7 @@ private func audioFiles(_ dir: URL) -> [URL] {
     let (c, _, _, _, othersT, dir) = make()
     await c.start(title: "a")
     await othersT.emit(Segment(track: .others, start: 1, text: "half a sen", isFinal: false))
-    try await Task.sleep(nanoseconds: 50_000_000)
-    #expect(c.pending.map(\.text) == ["half a sen"])
+    try await until { c.pending.map(\.text) == ["half a sen"] }
     await c.stop()
     #expect(!(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("half a sen")))
 }
