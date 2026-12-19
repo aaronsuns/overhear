@@ -26,6 +26,22 @@ public enum AudioProcesses {
             .map(\.objectID)
     }
 
+    /// Whether any of the given apps (helpers included) is recording or playing audio right now.
+    /// Read-only property reads; cheap enough to call once a second.
+    public static func activity(bundleIDs: [String]) -> MeetingActivity {
+        var result = MeetingActivity.none
+        var outputApp: String?
+        for p in all() {
+            guard let app = bundleIDs.first(where: { p.bundleID == $0 || p.bundleID.hasPrefix($0 + ".") }) else { continue }
+            let input: UInt32 = CA.value(p.objectID, kAudioProcessPropertyIsRunningInput, default: 0)
+            let output: UInt32 = CA.value(p.objectID, kAudioProcessPropertyIsRunningOutput, default: 0)
+            if input != 0 { result.input = true; result.app = result.app ?? app }
+            if output != 0 { result.output = true; outputApp = outputApp ?? app }
+        }
+        result.app = result.app ?? outputApp
+        return result
+    }
+
     /// Bundle ID of the first configured meeting app that has an audio process right now.
     public static func runningMeetingApp(bundleIDs: [String]) -> String? {
         let present = Set(all().map(\.bundleID))

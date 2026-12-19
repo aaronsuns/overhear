@@ -42,3 +42,19 @@ public struct MeetingDetector: Sendable {
         return .ended
     }
 }
+
+/// What the meeting apps are doing with audio right now.
+public struct MeetingActivity: Equatable, Sendable {
+    public var input: Bool
+    public var output: Bool
+    /// The configured bundle ID of the app that is active, if any.
+    public var app: String?
+
+    public init(input: Bool, output: Bool, app: String?) {
+        self.input = input
+        self.output = output
+        self.app = app
+    }
+
+    public static let none = MeetingActivity(input: false, output: false, app: nil)
+}

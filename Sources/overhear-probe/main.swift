@@ -8,6 +8,20 @@ import OverhearAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe activity <seconds> [bundle-ids]: the meeting apps' mic/sound state each second.
+if args.count >= 3, args[1] == "activity", let seconds = Int(args[2]) {
+    let ids = args.count > 3 ? Array(args[3...]) : Settings.default.meetingAppBundleIDs
+    var detector = MeetingDetector()
+    for t in 0..<seconds {
+        let a = AudioProcesses.activity(bundleIDs: ids)
+        let event = detector.observe(input: a.input, output: a.output, at: Double(t)).map { " -> \($0)" } ?? ""
+        print("\(Date().formatted(date: .omitted, time: .standard)) mic=\(a.input ? 1 : 0) sound=\(a.output ? 1 : 0) \(a.app ?? "-")\(event)")
+        fflush(stdout)
+        Thread.sleep(forTimeInterval: 1)
+    }
+    exit(0)
+}
+
 // overhear-probe compress <in.caf> <out.m4a>: the same compression the app does after a meeting.
 if args.count == 4, args[1] == "compress" {
     try AudioCompressor.compress(URL(fileURLWithPath: args[2]), to: URL(fileURLWithPath: args[3]))

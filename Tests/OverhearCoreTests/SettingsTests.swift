@@ -57,3 +57,12 @@ private func fileWith(_ s: String) -> URL {
     #expect(SettingsStore.load(from: fileWith(#"{"keepAudio":false}"#)).keepAudioDays == 0)
     #expect(SettingsStore.load(from: fileWith(#"{"keepAudio":true}"#)).keepAudioDays == 30)
 }
+
+@Test func autoRecordDefaults() {
+    #expect(Settings.default.autoRecord == true)
+    #expect(Settings.default.useCalendarTitles == false)
+    let old = SettingsStore.load(from: fileWith(#"{"myName":"A"}"#))
+    #expect(old.autoRecord == true && old.useCalendarTitles == false)
+    let off = SettingsStore.load(from: fileWith(#"{"autoRecord":false,"useCalendarTitles":true}"#))
+    #expect(off.autoRecord == false && off.useCalendarTitles == true)
+}

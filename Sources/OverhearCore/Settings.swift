@@ -17,6 +17,10 @@ public struct Settings: Codable, Equatable, Sendable {
     public var stopAfterQuietMinutes: Int
     /// Stop when a recording reaches this length; 0 = no limit.
     public var maxRecordingMinutes: Int
+    /// Start and stop recording with meetings in the meeting apps.
+    public var autoRecord: Bool
+    /// Name meetings after the calendar event in progress (asks for calendar access).
+    public var useCalendarTitles: Bool
 
     public init(
         outputFolder: URL,
@@ -27,7 +31,9 @@ public struct Settings: Codable, Equatable, Sendable {
         keepAudioDays: Int = 30,
         audioFolder: URL = Settings.defaultAudioFolder,
         stopAfterQuietMinutes: Int = 15,
-        maxRecordingMinutes: Int = 240
+        maxRecordingMinutes: Int = 240,
+        autoRecord: Bool = true,
+        useCalendarTitles: Bool = false
     ) {
         self.outputFolder = outputFolder
         self.myName = myName
@@ -38,6 +44,8 @@ public struct Settings: Codable, Equatable, Sendable {
         self.asrModel = asrModel
         self.stopAfterQuietMinutes = stopAfterQuietMinutes
         self.maxRecordingMinutes = maxRecordingMinutes
+        self.autoRecord = autoRecord
+        self.useCalendarTitles = useCalendarTitles
     }
 
     public static let defaultAudioFolder = FileManager.default.homeDirectoryForCurrentUser
@@ -54,7 +62,7 @@ public struct Settings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel, keepAudioDays, audioFolder
-        case stopAfterQuietMinutes, maxRecordingMinutes
+        case stopAfterQuietMinutes, maxRecordingMinutes, autoRecord, useCalendarTitles
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +91,8 @@ public struct Settings: Codable, Equatable, Sendable {
         stopAfterQuietMinutes = try c.decodeIfPresent(Int.self, forKey: .stopAfterQuietMinutes)
             ?? d.stopAfterQuietMinutes
         maxRecordingMinutes = try c.decodeIfPresent(Int.self, forKey: .maxRecordingMinutes) ?? d.maxRecordingMinutes
+        autoRecord = try c.decodeIfPresent(Bool.self, forKey: .autoRecord) ?? d.autoRecord
+        useCalendarTitles = try c.decodeIfPresent(Bool.self, forKey: .useCalendarTitles) ?? d.useCalendarTitles
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -96,6 +106,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encode(asrModel, forKey: .asrModel)
         try c.encode(stopAfterQuietMinutes, forKey: .stopAfterQuietMinutes)
         try c.encode(maxRecordingMinutes, forKey: .maxRecordingMinutes)
+        try c.encode(autoRecord, forKey: .autoRecord)
+        try c.encode(useCalendarTitles, forKey: .useCalendarTitles)
     }
 }
 
