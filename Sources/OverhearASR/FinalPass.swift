@@ -40,7 +40,8 @@ public actor FinalPass {
         let meWords = try await words(me)
         let otherWords = try await words(others)
         let turns = (others != nil && !otherWords.isEmpty) ? try await diarize(others!).turns : []
-        return FinalTranscript.build(me: meWords, others: otherWords, turns: turns, myName: myName)
+        let r = FinalTranscript.build(me: meWords, others: otherWords, turns: turns, myName: myName)
+        return (r.lines, r.speakers)
     }
 
     /// Who spoke when on one track, with the diarizer's own speaker ids, and each voice's

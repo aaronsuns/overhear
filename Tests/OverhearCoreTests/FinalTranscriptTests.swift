@@ -143,3 +143,25 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
     _ = FinalTranscript.build(me: me, others: others, turns: [], myName: "Me")
     #expect(Date().timeIntervalSince(t0) < 5)
 }
+
+@Test func knownVoiceLabelledByName() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "Hello"), w(3, "Hi")],
+        turns: [turn(0.9, 2, "A"), turn(2.9, 4, "B")], myName: "Aaron", known: ["B": "Anna"])
+    #expect(r.lines.map(\.speaker) == ["Speaker 1", "Anna"])
+    #expect(r.speakers == ["Speaker 1", "Anna"])
+}
+
+@Test func unknownNumberedAmongUnknownOnly() {
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "one"), w(3, "two"), w(5, "three")],
+        turns: [turn(0, 2, "A"), turn(2.5, 4, "B"), turn(4.5, 6, "C")], myName: "Me", known: ["A": "Anna"])
+    #expect(r.lines.map(\.speaker) == ["Anna", "Speaker 1", "Speaker 2"])
+}
+
+@Test func voiceIDsMapLabels() {
+    let r = FinalTranscript.build(
+        me: [w(0.2, "Hey")], others: [w(1, "one"), w(3, "two")],
+        turns: [turn(0, 2, "A"), turn(2.5, 4, "B")], myName: "Me", known: ["B": "Bo"])
+    #expect(r.voiceIDs == ["Speaker 1": "A", "Bo": "B"])
+}

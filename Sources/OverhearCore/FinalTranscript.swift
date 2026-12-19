@@ -55,19 +55,27 @@ public enum FinalTranscript {
         return out
     }
 
-    public static func build(me: [TimedWord], others: [TimedWord], turns: [SpeakerTurn], myName: String)
-        -> (lines: [TranscriptLine], speakers: [String])
+    /// `known` names voices the library recognised (diarizer id → name); the rest become
+    /// Speaker 1, 2… by first appearance. `voiceIDs` maps each label used back to its id.
+    public static func build(me: [TimedWord], others: [TimedWord], turns: [SpeakerTurn], myName: String,
+                             known: [String: String] = [:])
+        -> (lines: [TranscriptLine], speakers: [String], voiceIDs: [String: String])
     {
-        // Others: each word gets a voice, then the diarizer's ids become Speaker 1… by first appearance.
         var names: [String: String] = [:]
         var order: [String] = []
+        var unnamed = 0
         var previous: String?
         let labelled: [(TimedWord, String)] = others.map { word in
             let id = speaker(of: word, turns: turns) ?? previous ?? turns.first?.speaker ?? "?"
             previous = id
             if names[id] == nil {
                 order.append(id)
-                names[id] = "Speaker \(order.count)"
+                if let k = known[id] {
+                    names[id] = k
+                } else {
+                    unnamed += 1
+                    names[id] = "Speaker \(unnamed)"
+                }
             }
             return (word, names[id]!)
         }
@@ -81,7 +89,8 @@ public enum FinalTranscript {
             .map(\.0)
         let used = Set(otherLines.map(\.speaker))
         let speakers = (myLines.isEmpty ? [] : [myName]) + order.compactMap { names[$0] }.filter(used.contains)
-        return (lines, speakers)
+        let voiceIDs = Dictionary(order.filter { used.contains(names[$0]!) }.map { (names[$0]!, $0) }) { a, _ in a }
+        return (lines, speakers, voiceIDs)
     }
 
     /// Echo: this many of my words in a row that the others said at the same moment.
