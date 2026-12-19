@@ -15,8 +15,8 @@ hand to an AI later.
 
 ## Status
 
-Early. Recording starts and stops by itself with your meetings. Telling the other speakers
-apart and naming them are planned.
+Early. Recording starts and stops by itself with your meetings, and after each meeting the other
+voices are told apart (Speaker 1, Speaker 2…). Naming them with a voice library is planned.
 
 ## Automatic recording
 
@@ -57,11 +57,17 @@ app: "Microsoft Teams"
 status: final
 ---
 
-[00:00:04] Others: To test your call quality, record a short message after the beep.
+[00:00:04] Speaker 1: To test your call quality, record a short message after the beep.
+
 [00:00:15] Sam: Testing, testing, testing this application.
 ```
 
-`status` is `live` while recording and `final` once stopped. A recording also stops by itself
+While recording, everyone on the other side is `Others`. When the meeting ends, overhear
+transcribes it again with a more accurate model (Parakeet TDT v3) and tells the other voices
+apart, then rewrites the file with `Speaker 1`, `Speaker 2`… This takes a minute or so, runs on
+the Mac in the background, and waits if another meeting starts. `status` is `live` while
+recording, `processing` during that pass and `final` after it. If the pass fails, the live
+transcript stays and the file says why (`final_pass_error:`). A recording also stops by itself
 after 15 minutes without speech or after 4 hours; the file then says why (`stopped:`).
 
 Each meeting's audio is kept for 30 days, compressed (a few MB an hour), in a separate folder, so
@@ -109,6 +115,7 @@ most can be changed in the Settings window.
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
 | `autoRecord` | `true` | Start and stop recording with meetings |
 | `useCalendarTitles` | `false` | Name meetings after the calendar event in progress |
+| `speakersAfterMeeting` | `true` | After each meeting, transcribe again and tell the other voices apart |
 
 ## How it works
 
@@ -120,6 +127,9 @@ most can be changed in the Settings window.
   mode report one rate and deliver another.
 - Speech recognition uses [FluidAudio](https://github.com/FluidInference/FluidAudio) with
   NVIDIA's Nemotron Unified ASR 0.6B streaming model on the Neural Engine.
+- After the meeting, both tracks are transcribed again with Parakeet TDT v3, and the others track
+  goes through FluidAudio's offline speaker diarization (pyannote community-1). Each word gets the
+  voice heard at that moment; your own track needs none, since it is only you.
 
 ## Licence
 

@@ -20,7 +20,14 @@ Nemotron Labs Unified ASR 0.6B, by NVIDIA (live transcription)
   (https://huggingface.co/FluidInference/nemotron-labs-unified-asr-0.6b-coreml),
   an unofficial port not affiliated with or endorsed by NVIDIA.
 
-Parakeet TDT 0.6B v3, by NVIDIA (accurate pass, when enabled)
+Parakeet TDT 0.6B v3, by NVIDIA (after-the-meeting pass)
   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
   Creative Commons Attribution 4.0 International (CC BY 4.0):
   https://creativecommons.org/licenses/by/4.0/
+
+pyannote speaker-diarization-community-1, by pyannoteAI (telling speakers apart)
+  https://huggingface.co/pyannote/speaker-diarization-community-1
+  Creative Commons Attribution 4.0 International (CC BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/
+  Downloaded as the Core ML conversion by FluidInference
+  (https://huggingface.co/FluidInference/speaker-diarization-coreml).
