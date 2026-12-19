@@ -16,6 +16,10 @@ public struct MenuView: View {
             switch controller.state {
             case .idle:
                 Text("Not recording").font(.headline)
+                if model.settings.autoRecord {
+                    Text("Recording starts by itself when a meeting starts in \(model.meetingAppNames).")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 TextField("Meeting title (optional)", text: $title)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(start)
@@ -30,7 +34,12 @@ public struct MenuView: View {
                     Text(since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Text(fileURL.lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Button("Stop") { Task { await controller.stop() } }
+                HStack {
+                    Button("Stop") { Task { await controller.stop() } }
+                    if controller.startedBy == .auto {
+                        Button("Don't keep this one") { Task { await model.autoRecorder.skipCurrentMeeting() } }
+                    }
+                }
             case .stopping:
                 Text("Finishing the transcript…").font(.headline)
             }

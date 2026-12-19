@@ -30,6 +30,18 @@ public struct SettingsView: View {
                 Text("Kept audio lets you transcribe a meeting again with a better model. About 30 MB an hour.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Automatic recording") {
+                Toggle("Record meetings automatically", isOn: $model.settings.autoRecord)
+                Toggle("Name meetings after the calendar event", isOn: $model.settings.useCalendarTitles)
+                    .onChange(of: model.settings.useCalendarTitles) { _, on in
+                        guard on else { return }
+                        Task {
+                            if await !CalendarTitle.requestAccess() { model.settings.useCalendarTitles = false }
+                        }
+                    }
+                Text("Starts when a meeting app turns on its microphone, stops 20 s after the call ends. Meetings not in your calendar are called \"Meeting\".")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Stop by itself") {
                 Picker("When nobody has spoken for", selection: $model.settings.stopAfterQuietMinutes) {
                     ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }

@@ -10,8 +10,8 @@ import OverhearCore
 public final class AutoRecorder: ObservableObject {
     /// The meeting app of the meeting in progress; nil when there is none.
     @Published public private(set) var meetingApp: String?
-    /// Called after a recording was started automatically, with its transcript file.
-    public var onAutoStart: (@MainActor (URL) -> Void)?
+    /// Called after a recording was started automatically, with its title and app.
+    public var onAutoStart: (@MainActor (_ title: String, _ app: String?) -> Void)?
 
     private let controller: MeetingController
     private let settings: () -> Settings
@@ -51,8 +51,9 @@ public final class AutoRecorder: ObservableObject {
         case .started:
             meetingApp = a.app
             guard settings().autoRecord, controller.state == .idle else { return }
-            await controller.start(title: await title(), origin: .auto)
-            if case let .recording(_, url) = controller.state { onAutoStart?(url) }
+            let t = await title()
+            await controller.start(title: t, origin: .auto)
+            if case .recording = controller.state { onAutoStart?(t ?? "meeting", a.app) }
         case .ended:
             meetingApp = nil
             if controller.startedBy == .auto { await controller.stop() }

@@ -18,7 +18,9 @@ public final class AppModel: ObservableObject {
     }
     @Published public private(set) var modelProgress: Double?
     public let controller: MeetingController
+    public let autoRecorder: AutoRecorder
     private let loader: ModelLoader
+    private let notifier = Notifier()
 
     public init() {
         let s = SettingsStore.load()
@@ -36,7 +38,20 @@ public final class AppModel: ObservableObject {
             },
             makeTranscriber: { _ in NemotronTranscriber(engine: try await loader.load()) },
             version: Self.version)
+        let c = controller
+        autoRecorder = AutoRecorder(
+            controller: c,
+            settings: { c.settings },
+            activity: { AudioProcesses.activity(bundleIDs: c.settings.meetingAppBundleIDs) },
+            title: { c.settings.useCalendarTitles ? CalendarTitle.current() : nil })
+        let notifier = notifier
+        autoRecorder.onAutoStart = { title, app in
+            notifier.recordingStarted(title: title, app: app.map(Self.appName) ?? "meeting app")
+        }
         loader.onProgress = { [weak self] p in self?.modelProgress = p }
+        let auto = autoRecorder
+        notifier.onSkip = { await auto.skipCurrentMeeting() }
+        autoRecorder.start()
         // Old audio is cleared at launch as well as after each meeting.
         let folder = s.audioFolder, days = s.keepAudioDays
         Task.detached(priority: .background) { AudioRetention.sweep(folder: folder, keepDays: days) }
@@ -49,6 +64,14 @@ public final class AppModel: ObservableObject {
     public func openOutputFolder() {
         try? FileManager.default.createDirectory(at: settings.outputFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(settings.outputFolder)
+    }
+
+    /// The configured meeting apps by name, for the menu ("Microsoft Teams or zoom.us").
+    public var meetingAppNames: String {
+        let names = settings.meetingAppBundleIDs
+            .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+            .map(Self.appName)
+        return names.isEmpty ? "your meeting apps" : ListFormatter.localizedString(byJoining: Array(Set(names)).sorted())
     }
 
     static func appName(_ bundleID: String) -> String {
