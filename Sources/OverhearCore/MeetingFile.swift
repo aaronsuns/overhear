@@ -115,14 +115,60 @@ public enum MeetingFile {
         } else {
             body = oldBody
         }
-        let out = "---\n" + fm.joined(separator: "\n") + "\n---\n" + body
+        try replace(url, with: "---\n" + fm.joined(separator: "\n") + "\n---\n" + body)
+    }
+
+    /// Writes `text` over the file through a temporary file; throws if the file is gone.
+    private static func replace(_ url: URL, with text: String) throws {
         let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
-        try Data(out.utf8).write(to: tmp, options: .atomic)
+        try Data(text.utf8).write(to: tmp, options: .atomic)
         guard FileManager.default.fileExists(atPath: url.path) else {
             try? FileManager.default.removeItem(at: tmp)
             throw CocoaError(.fileNoSuchFile)
         }
         _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+    }
+
+    /// A transcript line as written, `[hh:mm:ss] speaker: text`, split into its parts.
+    private static func parse(_ line: Substring) -> (start: Int, speaker: Substring, text: Substring)? {
+        let c = Array(line.utf8.prefix(11))
+        guard c.count == 11, c[0] == UInt8(ascii: "["), c[3] == UInt8(ascii: ":"), c[6] == UInt8(ascii: ":"),
+              c[9] == UInt8(ascii: "]"), c[10] == UInt8(ascii: " ") else { return nil }
+        let digits = [1, 2, 4, 5, 7, 8].map { c[$0] }
+        guard digits.allSatisfy({ $0 >= 48 && $0 <= 57 }) else { return nil }
+        let d = digits.map { Int($0) - 48 }
+        let rest = line.dropFirst(11)
+        guard let sep = rest.range(of: ": ") else { return nil }
+        let speaker = rest[..<sep.lowerBound]
+        guard !speaker.isEmpty else { return nil }
+        return ((d[0] * 10 + d[1]) * 3600 + (d[2] * 10 + d[3]) * 60 + d[4] * 10 + d[5], speaker, rest[sep.upperBound...])
+    }
+
+    /// The transcript lines in the body; other text (notes the user added) is skipped.
+    public static func lines(of url: URL) -> [TranscriptLine] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8), let (_, body) = split(text) else { return [] }
+        return body.split(separator: "\n").compactMap(parse).map {
+            TranscriptLine(start: TimeInterval($0.start), speaker: String($0.speaker), text: String($0.text))
+        }
+    }
+
+    /// Renames speakers (old label → new name) in the transcript lines and in `speakers:`.
+    /// Only a line's speaker field changes: notes and the text of lines stay as they are.
+    public static func renameSpeakers(url: URL, _ renames: [String: String]) throws {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        guard let (header, body) = split(text) else { throw CocoaError(.fileReadCorruptFile) }
+        let newBody = body.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            guard let p = parse(line), let name = renames[String(p.speaker)] else { return String(line) }
+            return String(line.prefix(11)) + name + ": " + p.text
+        }.joined(separator: "\n")
+        let fm = header.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            guard line.hasPrefix("speakers: "),
+                  let list = try? JSONDecoder().decode([String].self, from: Data(line.dropFirst(10).utf8))
+            else { return String(line) }
+            var seen = Set<String>()
+            return "speakers: " + yamlList(list.map { renames[$0] ?? $0 }.filter { seen.insert($0).inserted })
+        }
+        try replace(url, with: "---\n" + (fm.isEmpty || header.isEmpty ? "" : fm.joined(separator: "\n") + "\n") + "---\n" + newBody)
     }
 
     /// Front-matter fields (without the "---" lines) and the body after them.

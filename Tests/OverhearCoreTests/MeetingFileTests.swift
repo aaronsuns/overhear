@@ -163,3 +163,62 @@ private func writtenFile(status: MeetingInfo.Status = .processing) throws -> URL
     try "---\n---\nsome notes\n".write(to: u, atomically: true, encoding: .utf8)
     #expect(MeetingFile.status(of: u) == nil)
 }
+
+private func finalFile(_ body: String, speakers: [String]) throws -> URL {
+    let u = tmpDir().appendingPathComponent("2026-12-19-1334-sync.md")
+    try ("---\ntitle: \"Sync\"\nspeakers: \(MeetingFile.yamlList(speakers))\nstatus: final\n---\n" + body)
+        .write(to: u, atomically: true, encoding: .utf8)
+    return u
+}
+
+@Test func renameChangesOnlySpeakerField() throws {
+    let u = try finalFile("""
+
+        [00:00:01] Aaron: Speaker 1: are you there?
+
+        [00:00:03] Speaker 1: Yes, Speaker 2 too.
+
+        [00:00:05] Speaker 2: Hi.
+
+        """, speakers: ["Aaron", "Speaker 1", "Speaker 2"])
+    try MeetingFile.renameSpeakers(url: u, ["Speaker 1": "Anna"])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("[00:00:01] Aaron: Speaker 1: are you there?\n"))
+    #expect(text.contains("[00:00:03] Anna: Yes, Speaker 2 too.\n"))
+    #expect(text.contains("[00:00:05] Speaker 2: Hi.\n"))
+    #expect(text.contains("speakers: [\"Aaron\", \"Anna\", \"Speaker 2\"]\n"))
+    #expect(text.contains("title: \"Sync\"\n"))
+}
+
+@Test func renameMergesIntoExistingName() throws {
+    let u = try finalFile("\n[00:00:03] Speaker 1: One.\n\n[00:00:05] Speaker 2: Two.\n",
+                          speakers: ["Speaker 1", "Speaker 2"])
+    try MeetingFile.renameSpeakers(url: u, ["Speaker 1": "Anna", "Speaker 2": "Anna"])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("[00:00:03] Anna: One.\n\n[00:00:05] Anna: Two.\n"))
+    #expect(text.contains("speakers: [\"Anna\"]\n"))
+}
+
+@Test func renameSwapsNames() throws {
+    let u = try finalFile("\n[00:00:03] Anna: One.\n\n[00:00:05] Bo: Two.\n", speakers: ["Anna", "Bo"])
+    try MeetingFile.renameSpeakers(url: u, ["Anna": "Bo", "Bo": "Anna"])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("[00:00:03] Bo: One.\n\n[00:00:05] Anna: Two.\n"))
+    #expect(text.contains("speakers: [\"Bo\", \"Anna\"]\n"))
+}
+
+@Test func renameKeepsHandEditedText() throws {
+    let u = try finalFile("\n## Notes\n\nAsk Speaker 1 about the budget.\n\n[00:01:00] Speaker 1: Sure.\n",
+                          speakers: ["Speaker 1"])
+    try MeetingFile.renameSpeakers(url: u, ["Speaker 1": "Anna"])
+    let text = try String(contentsOf: u, encoding: .utf8)
+    #expect(text.contains("\n## Notes\n\nAsk Speaker 1 about the budget.\n\n[00:01:00] Anna: Sure.\n"))
+}
+
+@Test func linesParsesBody() throws {
+    let u = try finalFile("\n## Notes\n\n[00:00:03] Speaker 1: One: two.\n\n[01:02:03] Aaron: Hi\n", speakers: [])
+    #expect(MeetingFile.lines(of: u) == [
+        TranscriptLine(start: 3, speaker: "Speaker 1", text: "One: two."),
+        TranscriptLine(start: 3723, speaker: "Aaron", text: "Hi"),
+    ])
+}
