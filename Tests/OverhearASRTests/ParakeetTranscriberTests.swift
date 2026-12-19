@@ -22,7 +22,7 @@ private func transcribe(_ name: String) async throws -> (segments: [Segment], du
     let audio = try fixture(name)
     let models = try await ModelStore.loadParakeetV3 { _ in }
     let t = ParakeetTranscriber(models: models)
-    try await t.start(track: .others, meetingStart: Date())
+    try await t.start(track: .others)
     let collector = Task {
         var out: [Segment] = []
         for await s in t.segments where s.isFinal { out.append(s) }

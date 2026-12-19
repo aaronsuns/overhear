@@ -21,12 +21,14 @@ public final class MeetingController: ObservableObject {
     @Published public private(set) var lines: [TranscriptLine] = []
     @Published public private(set) var pending: [Segment] = []
     @Published public private(set) var error: String?
+    /// What is wrong with capture right now (a microphone that went away); nil when fine.
+    @Published public private(set) var problem: String?
 
     public var settings: Settings
     private let makeSources: @MainActor () -> Sources
     private let makeTranscriber: @MainActor (Track) async throws -> any Transcriber
     private let version: String
-    private let now: () -> Date
+    private let now: @Sendable () -> Date
 
     private var transcript = Transcript(myName: "Me")
     private var writer: MarkdownWriter?
@@ -36,6 +38,8 @@ public final class MeetingController: ObservableObject {
     private var trackFiles: [TrackFile] = []
     private var pumps: [Task<Void, Never>] = []
     private var listeners: [Task<Void, Never>] = []
+    private var segmentListeners: [Track: Task<Void, Never>] = [:]
+    private var stopTask: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
     private var lastSpeech: Date?
 
@@ -44,7 +48,7 @@ public final class MeetingController: ObservableObject {
         makeSources: @escaping @MainActor () -> Sources,
         makeTranscriber: @escaping @MainActor (Track) async throws -> any Transcriber,
         version: String,
-        now: @escaping () -> Date = Date.init
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.settings = settings
         self.makeSources = makeSources
@@ -62,6 +66,7 @@ public final class MeetingController: ObservableObject {
         guard state == .idle else { return }
         state = .starting
         error = nil
+        problem = nil
         lines = []
         pending = []
         transcript = Transcript(myName: settings.myName)
@@ -83,8 +88,8 @@ public final class MeetingController: ObservableObject {
             for (track, source) in [(Track.me, src.me), (Track.others, src.others)] {
                 ready.append((track, source, try await makeTranscriber(track)))
             }
+            for (track, _, t) in ready { try await t.start(track: track) }
             let captureStart = now()
-            for (track, _, t) in ready { try await t.start(track: track, meetingStart: captureStart) }
             meetingInfo.start = captureStart
 
             // Starting capture can wait on a macOS permission dialog; keep the UI responsive.
@@ -107,10 +112,17 @@ public final class MeetingController: ObservableObject {
                 transcribers[track] = t
                 let file = try TrackFile(url: audioDir.appendingPathComponent("\(stem)-\(track.rawValue).caf"))
                 trackFiles.append(file)
-                pumps.append(Self.pump(source: source, file: file, transcriber: t))
-                listeners.append(Task { [weak self] in
+                let clock = now
+                pumps.append(Self.pump(
+                    source: source, file: file, transcriber: t,
+                    elapsed: { clock().timeIntervalSince(captureStart) },
+                    onWriteError: { [weak self] message in
+                        Task { @MainActor in self?.error = "Could not save the audio: \(message)" }
+                    }))
+                segmentListeners[track] = Task { [weak self] in
                     for await seg in t.segments { self?.handle(seg) }
-                })
+                }
+                // Gaps after a restart are filled in the pump; nothing else to do here.
                 listeners.append(Task { for await _ in source.restarts {} })
             }
             ticker = Task { [weak self] in
@@ -129,23 +141,48 @@ public final class MeetingController: ObservableObject {
         }
     }
 
+    /// Stops and finishes the recording. A second call while stopping waits for the first.
+    /// The work runs in its own task, so a cancelled caller (the auto-stop ticker, a quitting
+    /// app) can't cut the transcript short.
     public func stop() async {
+        if let t = stopTask { await t.value; return }
         guard case .recording = state else { return }
         state = .stopping
+        let t = Task { await self.finishRecording() }
+        stopTask = t
+        await t.value
+        stopTask = nil
+    }
+
+    /// True while recording or finishing one.
+    public var isBusy: Bool {
+        switch state {
+        case .idle: return false
+        default: return true
+        }
+    }
+
+    private func finishRecording() async {
         ticker?.cancel()
         sources?.me.stop()
         sources?.others.stop()
         for p in pumps { await p.value }
-        for t in transcribers.values {
-            do { try await t.finish() } catch { self.error = "Transcription failed: \(error)" }
+        for (track, t) in transcribers {
+            do {
+                try await t.finish()
+            } catch {
+                self.error = "Transcription failed: \(error)"
+                segmentListeners[track]?.cancel()   // its stream may never end
+            }
         }
+        for l in segmentListeners.values { await l.value }
         for l in listeners { await l.value }
         write(transcript.flushAll())
         pending = []
         if var i = info {
             i.end = now()
             i.status = .final
-            do { try writer?.finish(info: i) } catch { self.error = "Could not finish the transcript file: \(error)" }
+            do { try writer?.finish(info: i, lines: lines) } catch { self.error = "Could not finish the transcript file: \(error)" }
         }
         let files = trackFiles.map(\.url)
         await teardown(deleteAudio: settings.keepAudioDays <= 0)
@@ -168,19 +205,32 @@ public final class MeetingController: ObservableObject {
 
     private func handle(_ seg: Segment) {
         if !seg.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { lastSpeech = now() }
-        _ = transcript.add(seg)
+        let arrival = info.map { now().timeIntervalSince($0.start) }
+        _ = transcript.add(seg, arrival: arrival)
         pending = transcript.pending
         tick()
     }
 
-    private func tick() {
+    /// Reads what the capture sources report as wrong.
+    func refreshProblems() {
+        guard let s = sources else { problem = nil; return }
+        let p = [s.me.problem, s.others.problem].compactMap { $0 }
+        problem = p.isEmpty ? nil : p.joined(separator: "; ")
+    }
+
+    func tick() {
+        refreshProblems()
         guard let start = info?.start else { return }
         write(transcript.flush(now: now().timeIntervalSince(start)))
     }
 
     private func write(_ new: [TranscriptLine]) {
         guard !new.isEmpty else { return }
-        lines.append(contentsOf: new)
+        // Keep the live view in time order: a line that arrived late goes in its place.
+        for l in new {
+            let at = lines.lastIndex { $0.start <= l.start }.map { $0 + 1 } ?? 0
+            lines.insert(l, at: at)
+        }
         do { try writer?.append(new) } catch { self.error = "Could not write the transcript: \(error)" }
     }
 
@@ -198,7 +248,9 @@ public final class MeetingController: ObservableObject {
         trackFiles = []
         pumps = []
         listeners = []
+        segmentListeners = [:]
         ticker = nil
+        problem = nil
         lastSpeech = nil
     }
 
@@ -216,18 +268,50 @@ public final class MeetingController: ObservableObject {
     }
 
     /// Moves one source's audio, off the main thread, to its track file and its transcriber.
-    private nonisolated static func pump(source: any CaptureSource, file: TrackFile,
-                                         transcriber: any Transcriber) -> Task<Void, Never> {
+    ///
+    /// The file is written as audio arrives; the transcriber is fed through its own queue, so a
+    /// model that falls behind never holds up capture or loses audio. Gaps in capture are filled
+    /// with silence so the track stays on the wall clock.
+    private nonisolated static func pump(
+        source: any CaptureSource, file: TrackFile, transcriber: any Transcriber,
+        elapsed: @escaping @Sendable () -> TimeInterval,
+        onWriteError: @escaping @Sendable (String) -> Void
+    ) -> Task<Void, Never> {
         Task.detached(priority: .userInitiated) {
+            let (toModel, modelQueue) = AsyncStream<AVAudioPCMBuffer>.makeStream()
+            let feeder = Task.detached(priority: .userInitiated) {
+                for await b in toModel { await transcriber.feed(b) }
+            }
+            var reported = false
+            func save(_ b: AVAudioPCMBuffer) {
+                guard b.frameLength > 0 else { return }
+                do { try file.write(b) } catch {
+                    if !reported { reported = true; onWriteError("\(error)") }
+                }
+                modelQueue.yield(b)
+            }
             let resampler = Resampler()
+            var gaps = GapFiller(rate: 16_000)
             for await buffer in source.buffers {
                 let mono = resampler.to16kMono(buffer)
-                try? file.write(mono)
-                await transcriber.feed(mono)
+                var pad = gaps.silenceBefore(frames: Int(mono.frameLength), at: elapsed())
+                while pad > 0 {
+                    let n = min(pad, 16_000)
+                    save(silence(frames: n, like: mono))
+                    pad -= n
+                }
+                save(mono)
             }
-            let tail = resampler.flush()
-            try? file.write(tail)
-            if tail.frameLength > 0 { await transcriber.feed(tail) }
+            save(resampler.flush())
+            modelQueue.finish()
+            await feeder.value
         }
+    }
+
+    private nonisolated static func silence(frames: Int, like b: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        let s = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: AVAudioFrameCount(frames))!
+        s.frameLength = AVAudioFrameCount(frames)
+        memset(s.floatChannelData![0], 0, frames * 4)
+        return s
     }
 }

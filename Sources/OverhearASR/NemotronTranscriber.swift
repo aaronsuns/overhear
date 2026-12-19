@@ -15,21 +15,22 @@ public actor NemotronTranscriber: Transcriber {
     private var track: Track = .others
     private var offset: TimeInterval = 0
     private var builder = SentenceBuilder()
+    private var audioSeconds: TimeInterval = 0
 
     public init(engine: NemotronModel) {
         self.engine = engine
         (segments, continuation) = AsyncStream.makeStream()
     }
 
-    public func start(track: Track, meetingStart: Date) async throws {
+    public func start(track: Track) async throws {
         self.track = track
         manager = try await engine.makeManager()
-        offset = Date().timeIntervalSince(meetingStart)
     }
 
     public func feed(_ buffer: AVAudioPCMBuffer) async {
         guard let m = manager else { return }
         do {
+            audioSeconds += Double(buffer.frameLength) / buffer.format.sampleRate
             try await m.appendAudio(buffer)
             try await m.processBufferedAudio()
         } catch {
@@ -39,13 +40,14 @@ public actor NemotronTranscriber: Transcriber {
     }
 
     public func finish() async throws {
+        // Whatever happens, end the stream: the controller waits for it.
+        defer { continuation.finish() }
         if let m = manager {
             _ = try await m.finish()
             take(await m.consumeTokenTimings(), final: true)
             await m.cleanup()
             manager = nil
         }
-        continuation.finish()
     }
 
     // Raw pieces, not FluidAudio's words: its grouping restarts at every batch, which split
@@ -53,7 +55,7 @@ public actor NemotronTranscriber: Transcriber {
     private func take(_ tokens: [TokenTiming], final: Bool) {
         var done: [SentenceBuilder.Sentence] = []
         for t in tokens { done += builder.add(token: t.token, start: t.startTime, end: t.endTime) }
-        if final { done += builder.flush() }
+        done += final ? builder.flush() : builder.idle(audioTime: audioSeconds)
         for s in done {
             continuation.yield(Segment(track: track, start: offset + s.start, text: s.text, isFinal: true))
         }

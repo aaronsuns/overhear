@@ -113,6 +113,24 @@ public final class MarkdownWriter: @unchecked Sendable {
         try h.synchronize()
     }
 
+    /// Rewrites the whole file from `lines`, in time order: the live file is appended as lines
+    /// arrive, and one that arrived late sits out of place until now. Also recreates the folder
+    /// if it was removed during the meeting, so nothing held in memory is lost.
+    public func finish(info: MeetingInfo, lines: [TranscriptLine]) throws {
+        try? handle?.close()
+        handle = nil
+        let sorted = lines.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+        let body = "\n" + sorted.map { $0.element.rendered() + "\n" }.joined()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
+        try Data((MeetingFile.frontMatter(info) + body).utf8).write(to: tmp, options: .atomic)
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+        } else {
+            try FileManager.default.moveItem(at: tmp, to: url)
+        }
+    }
+
     /// Rewrites the front matter (end time, status…) and keeps the lines.
     public func finish(info: MeetingInfo) throws {
         try handle?.close()

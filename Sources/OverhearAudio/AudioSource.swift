@@ -9,6 +9,8 @@ public protocol CaptureSource: AnyObject, Sendable {
     var restarts: AsyncStream<Void> { get }
     /// True when recording all system audio rather than one app's.
     var isSystemWide: Bool { get }
+    /// What is wrong with capture right now, in words for the user; nil when it works.
+    var problem: String? { get }
     func start() throws
     /// Stops capture and ends `buffers`. A source is used for one recording only.
     func stop()

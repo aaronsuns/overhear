@@ -18,10 +18,18 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
     public let buffers: AsyncStream<AVAudioPCMBuffer>
     public let restarts: AsyncStream<Void>
     /// The device being recorded (for diagnostics).
-    public private(set) var currentUID: String?
+    public var currentUID: String? { uidBox.get() }
     /// The last error from (re)starting capture (for diagnostics).
-    public private(set) var lastError: String?
-    public private(set) var lastFormat: String?
+    public var lastError: String? { errorBox.get() }
+    public var lastFormat: String? { formatBox.get() }
+    public var problem: String? { problemBox.get() }
+
+    private let uidBox = Locked<String?>(nil)
+    private let errorBox = Locked<String?>(nil)
+    private let formatBox = Locked<String?>(nil)
+    private let problemBox = Locked<String?>(nil)
+    private let callbacks = Locked(0)
+    private var health = CaptureHealth()
 
     private let continuation: AsyncStream<AVAudioPCMBuffer>.Continuation
     private let restartContinuation: AsyncStream<Void>.Continuation
@@ -41,12 +49,16 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
 
     public func start() throws {
         try control.sync {
-            let uid = deviceUID
-                ?? (followBundleIDs.isEmpty ? nil
-                    : AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs)))
-                ?? CA.defaultInputDeviceUID()
-            guard let uid else { throw CaptureError.noInputDevice }
-            try open(uid)
+            let fallback = CA.defaultInputDeviceUID()
+            guard let uid = wanted() ?? fallback else { throw CaptureError.noInputDevice }
+            do {
+                try open(uid)
+            } catch {
+                // The chosen mic is missing or broken: record from the default one instead.
+                guard let fallback, fallback != uid else { throw error }
+                try open(fallback)
+            }
+            health.reset(now: uptime())
         }
         let t = DispatchSource.makeTimerSource(queue: control)
         t.schedule(deadline: .now() + 2, repeating: 2)
@@ -63,28 +75,46 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         restartContinuation.finish()
     }
 
-    /// On the control queue: follow the meeting app's mic, and reopen if the device's rate changed.
+    /// On the control queue: the mic the settings or the meeting app point at, if it exists.
+    private func wanted() -> String? {
+        if let d = deviceUID, Self.deviceID(forUID: d) != nil { return d }
+        guard deviceUID == nil, !followBundleIDs.isEmpty else { return nil }
+        return AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
+    }
+
+    /// On the control queue, every 2 s: follow the meeting app's mic, move off a mic that has
+    /// gone away, and reopen when the device's rate changed or its callbacks stopped.
     private func check() {
-        var target = currentUID
-        if deviceUID == nil {
-            let observed = followBundleIDs.isEmpty ? nil
-                : AudioProcesses.inputDeviceUID(of: AudioProcesses.objects(for: followBundleIDs))
-            if let next = DeviceFollower.nextDevice(current: currentUID, observed: observed,
-                                                    fallback: CA.defaultInputDeviceUID()) {
-                target = next
-            }
+        let fallback = CA.defaultInputDeviceUID()
+        let current = uidBox.get()
+        var target = current
+        if let next = DeviceFollower.nextDevice(current: current, observed: wanted(), fallback: fallback,
+                                                isAvailable: { Self.deviceID(forUID: $0) != nil }) {
+            target = next
         }
         let nowRate: Float64 = deviceID == kAudioObjectUnknown ? 0
             : CA.value(deviceID, kAudioDevicePropertyNominalSampleRate, default: 0)
-        guard let uid = target, uid != currentUID || nowRate != rate || procID == nil else { return }
-        close()
-        do {
-            try open(uid)
-            lastError = nil
-            restartContinuation.yield()
-        } catch {
-            lastError = "\(error)"
+        let stalled = procID != nil && health.check(callbacks: callbacks.get(), now: uptime()) == .stalled
+        guard let uid = target ?? fallback,
+              uid != current || nowRate != rate || procID == nil || stalled
+        else {
+            if procID != nil { problemBox.set(nil) }
+            return
         }
+        close()
+        for candidate in [uid, fallback].compactMap({ $0 }) {
+            do {
+                try open(candidate)
+                health.reset(now: uptime())
+                errorBox.set(nil)
+                problemBox.set(stalled ? "The microphone went quiet and was restarted" : nil)
+                restartContinuation.yield()
+                return
+            } catch {
+                errorBox.set("\(error)")
+            }
+        }
+        problemBox.set("The microphone isn't working; trying again")
     }
 
     /// On the control queue.
@@ -101,7 +131,9 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
         }
         let live = LiveFormat(asbd)
         let cont = continuation
+        let count = callbacks
         try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, dev, ioQueue) { _, input, inputTime, _, _ in
+            count.update { $0 += 1 }
             if input.pointee.mNumberBuffers > 0, let f = live.format(for: input, at: inputTime),
                let b = copyBuffer(input, format: f) { cont.yield(b) }
         }, "Opening the microphone")
@@ -112,9 +144,9 @@ public final class MicSource: CaptureSource, @unchecked Sendable {
             throw CaptureError.coreAudio("Starting the microphone", st)
         }
         deviceID = dev
-        currentUID = uid
+        uidBox.set(uid)
         rate = nominal
-        lastFormat = "\(format.sampleRate) Hz \(format.channelCount) ch"
+        formatBox.set("\(format.sampleRate) Hz \(format.channelCount) ch")
     }
 
     /// On the control queue.

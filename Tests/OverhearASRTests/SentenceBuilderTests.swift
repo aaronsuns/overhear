@@ -35,3 +35,18 @@ private func feed(_ b: inout SentenceBuilder, _ tokens: [(String, Double)]) -> [
     _ = feed(&b, [("<blank>", 0), ("▁hi", 0.1), ("", 0.2), ("<pad>", 0.3)])
     #expect(b.pendingText == "hi")
 }
+
+@Test func loneBoundaryPieceStartsNextWord() {
+    var b = SentenceBuilder()
+    _ = feed(&b, [("▁hej", 0), ("▁", 0.2), ("Å", 0.3), ("sa", 0.4), ("▁vi", 0.6), ("▁är", 0.7), ("▁", 0.8), ("4", 0.9)])
+    #expect(b.pendingText == "hej Åsa vi är 4")
+}
+
+@Test func silenceEndsSentenceWithoutNextWord() {
+    var b = SentenceBuilder()
+    _ = feed(&b, [("▁what", 24.0), ("▁is", 24.3), ("▁the", 24.5), ("▁quality", 24.8)])
+    // The model's words lag the audio, so give it time before deciding the speaker stopped.
+    #expect(b.idle(audioTime: 26.0).isEmpty)
+    #expect(b.idle(audioTime: 29.0).map(\.text) == ["what is the quality"])
+    #expect(b.pendingText == nil)
+}

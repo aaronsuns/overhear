@@ -23,7 +23,7 @@ private func run(_ name: String, realTime: Bool = false)
     let audio = try load(name)
     let t = NemotronTranscriber(engine: try await ModelStore.loadNemotronStreaming { _ in })
     let t0 = Date()
-    try await t.start(track: .others, meetingStart: t0)
+    try await t.start(track: .others)
     let collector = Task {
         var finals: [(Segment, Double)] = []
         var firstPending: Double?

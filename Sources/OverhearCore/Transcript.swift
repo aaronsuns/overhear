@@ -39,16 +39,17 @@ public struct TranscriptLine: Equatable, Sendable {
 
 /// Merges the two tracks into one ordered transcript.
 ///
-/// Final segments are held for `EchoDeduper.window` seconds (meeting time) before they
+/// Final segments are held for `EchoDeduper.window` seconds after they arrive before they
 /// become lines, so that an echo of the others on the user's mic can be dropped whichever
-/// track's text arrives first, and so lines come out in time order.
+/// track's text arrives first. Lines come out in time order: a held line waits for any
+/// earlier-starting line that is still held, since a long sentence arrives seconds after it began.
 public struct Transcript: Sendable {
     public let myName: String
     public let othersName: String
     public private(set) var lines: [TranscriptLine] = []
     private var pendingByTrack: [Track: Segment] = [:]
-    private var held: [Segment] = []
-    private var recentOthers: [Segment] = []
+    private var held: [(seg: Segment, arrival: TimeInterval)] = []
+    private var recentOthers: [(seg: Segment, arrival: TimeInterval)] = []
 
     public init(myName: String, othersName: String = "Others") {
         self.myName = myName
@@ -60,8 +61,10 @@ public struct Transcript: Sendable {
         [Track.me, .others].compactMap { pendingByTrack[$0] }
     }
 
-    /// Adds a segment. Returns lines that became final (usually none: they come out of `flush`).
-    public mutating func add(_ s: Segment) -> [TranscriptLine] {
+    /// Adds a segment that arrived at meeting time `arrival` (default: its start).
+    /// Returns lines that became final (usually none: they come out of `flush`).
+    public mutating func add(_ s: Segment, arrival: TimeInterval? = nil) -> [TranscriptLine] {
+        let arrival = arrival ?? s.start
         if !s.isFinal {
             pendingByTrack[s.track] = s
             return []
@@ -70,20 +73,22 @@ public struct Transcript: Sendable {
         guard !s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         switch s.track {
         case .others:
-            recentOthers.append(s)
-            held.removeAll { $0.track == .me && EchoDeduper.isEcho(me: $0, others: [s]) }
-            held.append(s)
+            recentOthers.append((s, arrival))
+            held.removeAll { $0.seg.track == .me && EchoDeduper.isEcho(me: $0.seg, others: [s]) }
+            held.append((s, arrival))
         case .me:
-            if !EchoDeduper.isEcho(me: s, others: recentOthers) { held.append(s) }
+            if !EchoDeduper.isEcho(me: s, others: recentOthers.map(\.seg)) { held.append((s, arrival)) }
         }
         return []
     }
 
     /// Emits held segments whose echo window has passed at meeting time `now`, in time order.
     public mutating func flush(now: TimeInterval) -> [TranscriptLine] {
-        let ready = held.filter { $0.start + EchoDeduper.window <= now }.sorted { $0.start < $1.start }
-        held.removeAll { $0.start + EchoDeduper.window <= now }
-        recentOthers.removeAll { $0.start + 2 * EchoDeduper.window < now }
+        held.sort { $0.seg.start < $1.seg.start }
+        let n = held.firstIndex { $0.arrival + EchoDeduper.window > now } ?? held.count
+        let ready = held.prefix(n).map(\.seg)
+        held.removeFirst(n)
+        recentOthers.removeAll { $0.arrival + 2 * EchoDeduper.window < now }
         let out = ready.map {
             TranscriptLine(
                 start: $0.start,

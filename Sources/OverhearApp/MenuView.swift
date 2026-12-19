@@ -34,6 +34,9 @@ public struct MenuView: View {
             case .stopping:
                 Text("Finishing the transcript…").font(.headline)
             }
+            if let p = controller.problem {
+                Label(p, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
             if let e = controller.error {
                 Text(e).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }

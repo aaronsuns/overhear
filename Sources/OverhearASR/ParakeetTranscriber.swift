@@ -25,9 +25,8 @@ public actor ParakeetTranscriber: Transcriber {
         (segments, continuation) = AsyncStream.makeStream()
     }
 
-    public func start(track: Track, meetingStart: Date) async throws {
+    public func start(track: Track) async throws {
         self.track = track
-        offset = Date().timeIntervalSince(meetingStart)
         let m = SlidingWindowAsrManager(config: .streaming)
         try await m.loadModels(models)
         try await m.startStreaming(source: track == .me ? .microphone : .system)
@@ -43,16 +42,14 @@ public actor ParakeetTranscriber: Transcriber {
     }
 
     public func finish() async throws {
-        guard let m = manager else {
-            continuation.finish()
-            return
-        }
+        // Whatever happens, end the stream: the controller waits for it.
+        defer { continuation.finish() }
+        guard let m = manager else { return }
         let full = try await m.finish()
         updatesTask?.cancel()
         emitConfirmed(upTo: full)
         await m.cleanup()
         manager = nil
-        continuation.finish()
     }
 
     private func handle(_ u: SlidingWindowTranscriptionUpdate) {

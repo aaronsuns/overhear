@@ -87,3 +87,25 @@ private func seg(_ track: Track, _ start: Double, _ text: String, final: Bool = 
     #expect(!EchoDeduper.isEcho(me: me, others: [seg(.others, 9, "one two three seven eight")])) // 3/7 = 0.43
     #expect(!EchoDeduper.isEcho(me: me, others: [seg(.others, 6.5, "one two three four five")])) // 3.5 s apart
 }
+
+
+@Test func longSentenceArrivingLateStillComesFirst() {
+    // The others spoke 0–5 s; the model finished it at 6 s. A short reply of mine started at
+    // 4 s and was finished at 5 s. The file must still read others first.
+    var t = Transcript(myName: "Me")
+    _ = t.add(seg(.me, 4, "yes"), arrival: 5)
+    _ = t.add(seg(.others, 0, "shall we ship on friday then"), arrival: 6)
+    var out: [TranscriptLine] = []
+    for now in stride(from: 5.0, through: 20, by: 0.5) { out += t.flush(now: now) }
+    #expect(out.map(\.text) == ["shall we ship on friday then", "yes"])
+}
+
+@Test func echoArrivingBeforeLongOriginalIsDropped() {
+    var t = Transcript(myName: "Me")
+    _ = t.add(seg(.me, 1, "we should ship on friday"), arrival: 6)
+    _ = t.flush(now: 7)
+    _ = t.add(seg(.others, 0.5, "We should ship on Friday."), arrival: 8)
+    var out: [TranscriptLine] = []
+    for now in stride(from: 8.0, through: 30, by: 0.5) { out += t.flush(now: now) }
+    #expect(out.map(\.speaker) == ["Others"])
+}

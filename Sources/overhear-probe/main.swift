@@ -20,7 +20,7 @@ if args.count == 3, args[1] == "transcribe" {
     let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length))!
     try f.read(into: b)
     let t = NemotronTranscriber(engine: try await ModelStore.loadNemotronStreaming { _ in })
-    try await t.start(track: .others, meetingStart: Date())
+    try await t.start(track: .others)
     let printer = Task { for await s in t.segments where s.isFinal { print(TranscriptLine(start: s.start, speaker: "-", text: s.text).rendered()) } }
     await t.feed(Resampler().to16kMono(b))
     try await t.finish()

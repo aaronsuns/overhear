@@ -21,6 +21,7 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
         (restarts, restartCont) = AsyncStream.makeStream()
     }
     func start() throws { started = true; log?.add("source") }
+    var problem: String?
     func stop() { started = false; cont.finish(); restartCont.finish() }
     func sendSecond() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
@@ -49,13 +50,19 @@ actor FakeTranscriber: Transcriber {
         self.log = log
         (segments, cont) = AsyncStream.makeStream()
     }
-    func start(track: Track, meetingStart: Date) async throws {
+    func start(track: Track) async throws {
         log?.add("transcriber")
         for s in script { cont.yield(s) }
     }
     func feed(_ buffer: AVAudioPCMBuffer) async { fed += 1 }
     func emit(_ s: Segment) { cont.yield(s) }
-    func finish() async throws { cont.finish() }
+    var failFinish = false
+    func setFailFinish() { failFinish = true }
+    func finish() async throws {
+        // A failing model may throw before ending its stream.
+        if failFinish { throw CancellationError() }
+        cont.finish()
+    }
 }
 
 private func tmpDir() -> URL {
@@ -80,7 +87,7 @@ private func make(
         makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
         makeTranscriber: { track in track == .me ? meT : othersT },
         version: "test",
-        now: clock.map { c in { c.now } } ?? Date.init)
+        now: { @Sendable in clock?.now ?? Date() })
     return (c, meSrc, othersSrc, meT, othersT, folder)
 }
 
@@ -257,8 +264,70 @@ final class Clock: @unchecked Sendable {
     #expect(s.contains("stopped: \"reached the 4 h limit\""))
 }
 
-/// Waits, up to 2 s, for the controller to have seen something.
-@MainActor private func until(_ done: () -> Bool) async throws {
-    for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+/// Waits, up to `seconds`, for the controller to have seen something.
+@MainActor private func until(seconds: Double = 2, _ done: () -> Bool) async throws {
+    for _ in 0..<Int(seconds * 100) where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
     #expect(done())
+}
+
+@MainActor @Test func stopFinishesEvenWhenATranscriberFails() async throws {
+    let (c, _, _, meT, _, dir) = make()
+    await c.start(title: "a")
+    await meT.setFailFinish()
+    Task { await c.stop() }
+    try await until(seconds: 2) { c.state == .idle }
+    #expect(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("status: final"))
+}
+
+@MainActor @Test func stopFromACancelledTaskStillFinishes() async throws {
+    let (c, _, _, _, _, dir) = make(me: [Segment(track: .me, start: 1, text: "hello", isFinal: true)])
+    await c.start(title: "a")
+    let t = Task { @MainActor in
+        withUnsafeCurrentTask { $0?.cancel() }
+        await c.stop()
+    }
+    await t.value
+    #expect(c.state == .idle)
+    let s = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(s.contains("status: final") && s.contains("Me: hello"))
+}
+
+@MainActor @Test func secondStopWaitsForTheFirst() async throws {
+    let (c, _, _, _, _, dir) = make()
+    await c.start(title: "a")
+    async let first: Void = c.stop()
+    async let second: Void = c.stop()
+    _ = await (first, second)
+    #expect(c.state == .idle)
+    #expect(try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).contains("status: final"))
+}
+
+@MainActor @Test func captureProblemIsShown() async throws {
+    let (c, me, _, _, _, _) = make()
+    await c.start(title: "a")
+    me.problem = "The microphone stopped"
+    c.refreshProblems()
+    #expect(c.problem == "The microphone stopped")
+    me.problem = nil
+    c.refreshProblems()
+    #expect(c.problem == nil)
+    await c.stop()
+}
+
+@MainActor @Test func lateLineIsPlacedInTimeOrder() async throws {
+    let clock = Clock()
+    let (c, _, _, meT, othersT, dir) = make(clock: clock)
+    await c.start(title: "a")
+    // Others' lines from 30 s and 48 s are written; then my line from 24 s arrives very late.
+    clock.advance(minutes: 0.9)
+    await othersT.emit(Segment(track: .others, start: 30, text: "hello in the meeting", isFinal: true))
+    await othersT.emit(Segment(track: .others, start: 48, text: "check your settings", isFinal: true))
+    try await until { clock.advance(minutes: 0.01); c.tick(); return c.lines.count == 2 }
+    await meT.emit(Segment(track: .me, start: 24, text: "what is the quality", isFinal: true))
+    try await until { clock.advance(minutes: 0.01); c.tick(); return c.lines.count == 3 }
+    #expect(c.lines.map(\.start) == [24, 30, 48])
+    await c.stop()
+    let body = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).components(separatedBy: "---\n").last!
+    #expect(body.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").map { String($0.prefix(10)) }
+            == ["[00:00:24]", "[00:00:30]", "[00:00:48]"])
 }

@@ -30,6 +30,11 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
+    private var needsRebuild = false
+    private var health = CaptureHealth()
+    private let callbacks = Locked(0)
+    private let problemBox = Locked<String?>(nil)
+    public var problem: String? { problemBox.get() }
 
     public init(bundleIDs: [String]) {
         self.bundleIDs = bundleIDs
@@ -44,6 +49,7 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
             let device = isSystemWide ? CA.defaultOutputDeviceUID()
                 : AudioProcesses.outputDeviceUID(of: targets) ?? CA.defaultOutputDeviceUID()
             try build(device: device)
+            health.reset(now: uptime())
         }
         let t = DispatchSource.makeTimerSource(queue: control)
         t.schedule(deadline: .now() + 2, repeating: 2)
@@ -60,7 +66,8 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
         restartContinuation.finish()
     }
 
-    /// On the control queue: move the tap if the app's device or processes changed.
+    /// On the control queue, every 2 s: move the tap if the app's device or processes changed,
+    /// rebuild it if its device went away or its callbacks stopped, and retry a failed rebuild.
     private func follow() {
         let observed: String?
         var newTargets = targets
@@ -70,17 +77,30 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
             newTargets = AudioProcesses.objects(for: bundleIDs)
             observed = AudioProcesses.outputDeviceUID(of: newTargets)
         }
-        let next = DeviceFollower.nextDevice(current: outputDeviceUID, observed: observed,
-                                             fallback: CA.defaultOutputDeviceUID())
-        guard next != nil || Set(newTargets) != Set(targets), !newTargets.isEmpty || isSystemWide else { return }
+        let fallback = CA.defaultOutputDeviceUID()
+        let next = DeviceFollower.nextDevice(current: outputDeviceUID, observed: observed, fallback: fallback,
+                                             isAvailable: { MicSource.deviceID(forUID: $0) != nil })
+        let stalled = procID != nil && health.check(callbacks: callbacks.get(), now: uptime()) == .stalled
+        guard next != nil || Set(newTargets) != Set(targets) || needsRebuild || stalled,
+              !newTargets.isEmpty || isSystemWide
+        else { return }
         targets = newTargets
         teardown()
-        do {
-            try build(device: next ?? outputDeviceUID)
-            restartContinuation.yield()
-        } catch {
-            // Try again on the next check.
+        let candidates = [next ?? outputDeviceUID, fallback]
+        for device in candidates where device != nil || candidates.allSatisfy({ $0 == nil }) {
+            do {
+                try build(device: device)
+                needsRebuild = false
+                health.reset(now: uptime())
+                problemBox.set(nil)
+                restartContinuation.yield()
+                return
+            } catch {
+                teardown()
+            }
         }
+        needsRebuild = true
+        problemBox.set("The meeting's sound isn't being recorded; trying again")
     }
 
     /// On the control queue.
@@ -108,7 +128,6 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
                 [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: desc.uuid.uuidString],
             ],
         ]
-        outputDeviceUID = device
         if let out = device {
             agg[kAudioAggregateDeviceMainSubDeviceKey] = out
             agg[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: out]]
@@ -124,11 +143,14 @@ public final class ProcessTapSource: CaptureSource, @unchecked Sendable {
             }
             let live = LiveFormat(asbd)
             let cont = continuation
+            let count = callbacks
             try CA.check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, input, inputTime, _, _ in
+                count.update { $0 += 1 }
                 if let format = live.format(for: input, at: inputTime),
                    let b = copyBuffer(input, format: format) { cont.yield(b) }
             }, "Starting the capture")
             try CA.check(AudioDeviceStart(aggregateID, procID), "Starting the capture device")
+            outputDeviceUID = device   // only once it works, so a failed move is retried
         } catch {
             teardown()
             throw error

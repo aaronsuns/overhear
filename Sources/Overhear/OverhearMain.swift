@@ -9,7 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: AppModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let controller = model?.controller, controller.isRecording else { return .terminateNow }
+        // Also while a stop is already finishing the file: wait for it rather than cut it short.
+        guard let controller = model?.controller, controller.isBusy else { return .terminateNow }
         Task {
             await controller.stop()
             NSApp.reply(toApplicationShouldTerminate: true)
@@ -52,7 +53,8 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: controller.isRecording ? "record.circle.fill" : "waveform")
+        Image(systemName: controller.problem != nil || controller.error != nil ? "exclamationmark.triangle.fill"
+              : controller.isRecording ? "record.circle.fill" : "waveform")
             .task {
                 delegate.model = model
                 if model.isFirstRun {
