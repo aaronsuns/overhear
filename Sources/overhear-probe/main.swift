@@ -3,6 +3,7 @@ import Foundation
 import OverhearASR
 import OverhearAudio
 import OverhearCore
+import FluidAudio
 
 // Manual check of audio capture: records the meeting app (or all system audio) and the
 // microphone to two CAF files and prints each track's peak level per second.
@@ -86,6 +87,33 @@ if args.count >= 3, args[1] == "voices" {
     for i in all.indices { for j in all.indices where j > i {
         print(String(format: "%.3f  %@  %@", dist(all[i].1, all[j].1), all[i].0, all[j].0))
     } }
+    exit(0)
+}
+// overhear-probe live-speakers <file> [--library voices.json] [--name N]: streams a file through
+// the live speaker tracker in 0.1 s pieces, as live audio arrives, and prints its events.
+if args.count >= 3, args[1] == "live-speakers" {
+    func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    let library = opt("--library").map { VoiceLibrary.load(from: URL(fileURLWithPath: $0)) } ?? VoiceLibrary()
+    let tracker = LiveSpeakerTracker(library: library, myName: opt("--name") ?? "Me")
+    var t0 = Date()
+    try await tracker.load()
+    print("load: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
+    let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: args[2]))
+    t0 = Date()
+    var events: [LiveSpeakerEvent] = []
+    var i = 0
+    while i < samples.count {
+        events += await tracker.feed(Array(samples[i..<min(i + 1600, samples.count)]))
+        i += 1600
+    }
+    events += await tracker.finish()
+    print(String(format: "%.1f s of audio in %.2f s", Double(samples.count) / 16000, Date().timeIntervalSince(t0)))
+    for e in events {
+        switch e {
+        case let .turns(ts): for t in ts { print(String(format: "  %7.2f–%7.2f  slot %@", t.start, t.end, t.speaker)) }
+        case let .named(slot, name): print("  slot \(slot) is \(name)")
+        }
+    }
     exit(0)
 }
 guard args.count >= 3, args[1] == "record", let seconds = Double(args[2]) else {

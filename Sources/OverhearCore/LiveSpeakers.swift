@@ -62,3 +62,18 @@ public struct LiveSpeakers: Sendable {
         return near?.slot
     }
 }
+
+/// What the live speaker tracker reports: finished turns (speaker = slot), or a slot it
+/// recognised as a named voice.
+public enum LiveSpeakerEvent: Sendable, Equatable {
+    case turns([SpeakerTurn])
+    case named(slot: String, name: String)
+}
+
+/// Tells the voices on the others track apart while the meeting is recorded. Fed the same
+/// 16 kHz mono audio as the live transcriber, in order, from the meeting's start.
+public protocol SpeakerTracking: Sendable {
+    func feed(_ samples: [Float]) async -> [LiveSpeakerEvent]
+    /// The rest of the turns at the end of the meeting; frees the models.
+    func finish() async -> [LiveSpeakerEvent]
+}
