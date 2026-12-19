@@ -17,6 +17,15 @@ public final class MeetingController: ObservableObject {
 
     /// Who started the current recording.
     public enum Origin: Sendable { case manual, auto }
+    /// Why a recording stopped: the user (Stop, Quit) or a limit (quiet spell, length).
+    public enum StopReason: Sendable { case user, limit }
+    /// The last finished recording: who started it, why it stopped, and a count that grows
+    /// with each one, so a watcher can tell a new stop from one it has seen.
+    public struct LastStop: Equatable, Sendable {
+        public let origin: Origin
+        public let reason: StopReason
+        public let count: Int
+    }
 
     public typealias Sources = (me: any CaptureSource, others: any CaptureSource, app: String)
 
@@ -28,6 +37,10 @@ public final class MeetingController: ObservableObject {
     @Published public private(set) var problem: String?
     /// Who started the recording in progress; nil when idle.
     @Published public private(set) var startedBy: Origin?
+    @Published public private(set) var lastStop: LastStop?
+    /// The transcript file of the recording in progress or being finished.
+    public private(set) var currentURL: URL?
+    private var stopReason: StopReason = .user
 
     public var settings: Settings
     private let makeSources: @MainActor () -> Sources
@@ -89,6 +102,7 @@ public final class MeetingController: ObservableObject {
                 version: version, status: .live)
             let url = MeetingFile.url(in: settings.outputFolder, info: meetingInfo)
             let w = try MarkdownWriter(url: url, info: meetingInfo)
+            currentURL = url
 
             // Load the speech models first: audio captured while they load would queue up and
             // shift that track's clock. Both tracks' time 0 is the moment capture starts.
@@ -144,6 +158,9 @@ public final class MeetingController: ObservableObject {
             state = .recording(since: start, fileURL: url)
         } catch {
             self.error = "Could not start recording: \(error)"
+            // Don't leave an empty "live" file behind for a recording that never began.
+            if let u = currentURL { try? FileManager.default.removeItem(at: u) }
+            currentURL = nil
             await teardown(deleteAudio: true)
             startedBy = nil
             state = .idle
@@ -153,27 +170,41 @@ public final class MeetingController: ObservableObject {
     /// Stops and finishes the recording. A second call while stopping waits for the first.
     /// The work runs in its own task, so a cancelled caller (the auto-stop ticker, a quitting
     /// app) can't cut the transcript short.
-    public func stop() async {
+    public func stop(reason: StopReason = .user) async {
         if let t = stopTask { await t.value; return }
         guard case .recording = state else { return }
         state = .stopping
+        stopReason = reason
         let t = Task { await self.finishRecording() }
         stopTask = t
         await t.value
         stopTask = nil
     }
 
-    /// Stops the recording and deletes its transcript and audio ("don't record this one").
+    /// Stops the recording in progress and deletes its transcript and audio.
     public func discard() async {
-        guard case let .recording(_, url) = state else { return }
+        guard let url = currentURL, isRecording else { return }
+        await discard(recording: url)
+    }
+
+    /// "Don't record this one" for the recording whose transcript is `url`: stops it if it is
+    /// still going or finishing, then deletes its transcript and audio. Any other recording,
+    /// including one in progress, is left alone.
+    public func discard(recording url: URL) async {
+        if currentURL == url, isBusy {
+            discarding = true
+            await stop()
+            discarding = false
+            lines = []
+        }
+        let fm = FileManager.default
+        try? fm.removeItem(at: url)
         let stem = url.deletingPathExtension().lastPathComponent
-        discarding = true
-        await stop()
-        discarding = false
-        try? FileManager.default.removeItem(at: url)
-        let audio = (try? FileManager.default.contentsOfDirectory(at: settings.audioFolder, includingPropertiesForKeys: nil)) ?? []
-        for f in audio where f.lastPathComponent.hasPrefix(stem + "-") { try? FileManager.default.removeItem(at: f) }
-        lines = []
+        for track in ["me", "others"] {
+            for ext in ["m4a", "caf"] {
+                try? fm.removeItem(at: settings.audioFolder.appendingPathComponent("\(stem)-\(track).\(ext)"))
+            }
+        }
     }
 
     /// True while recording or finishing one.
@@ -211,6 +242,10 @@ public final class MeetingController: ObservableObject {
         await teardown(deleteAudio: !keep)
         if keep { await Self.compress(files) }
         AudioRetention.sweep(folder: settings.audioFolder, keepDays: settings.keepAudioDays)
+        if let origin = startedBy {
+            lastStop = LastStop(origin: origin, reason: stopReason, count: (lastStop?.count ?? 0) + 1)
+        }
+        currentURL = nil
         startedBy = nil
         state = .idle
     }
@@ -221,10 +256,12 @@ public final class MeetingController: ObservableObject {
         let t = now()
         guard let why = AutoStop.reason(
             elapsed: t.timeIntervalSince(start), sinceSpeech: t.timeIntervalSince(lastSpeech ?? start),
-            quietMinutes: settings.stopAfterQuietMinutes, maxMinutes: settings.maxRecordingMinutes)
+            // A detected meeting ends when the call ends; a quiet spell (a break, sleep) is not the end.
+            quietMinutes: startedBy == .auto ? 0 : settings.stopAfterQuietMinutes,
+            maxMinutes: settings.maxRecordingMinutes)
         else { return }
         info?.stoppedBy = why
-        await stop()
+        await stop(reason: .limit)
     }
 
     private func handle(_ seg: Segment) {

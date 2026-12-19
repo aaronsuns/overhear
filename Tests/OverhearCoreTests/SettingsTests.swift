@@ -43,7 +43,7 @@ private func fileWith(_ s: String) -> URL {
     #expect(d.outputFolder.path.hasSuffix("/Documents/overhear"))
     #expect(d.myName == "Me")
     #expect(d.micDeviceUID == nil)
-    #expect(d.meetingAppBundleIDs == ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"])
+    #expect(d.meetingAppBundleIDs == ["com.microsoft.teams2", "com.microsoft.teams"])
     #expect(d.asrModel == "nemotron-unified-0.6b")
 }
 

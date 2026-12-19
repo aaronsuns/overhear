@@ -11,10 +11,11 @@ final class FakeActivity: @unchecked Sendable {
 }
 
 @MainActor
-private func makeAuto(autoRecord: Bool = true)
+private func makeAuto(autoRecord: Bool = true, me: FakeSourceBox? = nil)
     -> (AutoRecorder, MeetingController, FakeActivity, Clock, URL) {
     let clock = Clock()
-    let (c, _, _, _, _, dir) = make(clock: clock)
+    let (c, meSrc, _, _, _, dir) = make(clock: clock)
+    me?.source = meSrc
     var s = c.settings
     s.autoRecord = autoRecord
     c.settings = s
@@ -23,6 +24,8 @@ private func makeAuto(autoRecord: Bool = true)
                          title: { "Weekly sync" }, now: { clock.now })
     return (a, c, activity, clock, dir)
 }
+
+final class FakeSourceBox { var source: FakeSource? }
 
 /// Polls once a second of fake time, `seconds` times.
 @MainActor private func run(_ a: AutoRecorder, _ clock: Clock, seconds: Int) async {
@@ -118,4 +121,70 @@ private func makeAuto(autoRecord: Bool = true)
     await c.discard()
     #expect(FileManager.default.fileExists(atPath: older.path))
     #expect(mdFiles(dir).isEmpty)
+}
+
+@MainActor @Test func failedStartIsRetried() async throws {
+    let box = FakeSourceBox()
+    let (a, c, act, clock, _) = makeAuto(me: box)
+    box.source?.failStarts = 1
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    #expect(c.state == .idle)
+    await run(a, clock, seconds: 40)
+    #expect(c.isRecording)
+    await c.stop()
+}
+
+@MainActor @Test func manualRecordingStoppedMidMeetingHandsOver() async throws {
+    let (a, c, act, clock, _) = makeAuto()
+    await c.start(title: "in person")
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    await c.stop()   // the user stops the in-person recording; the call is still on
+    await run(a, clock, seconds: 3)
+    #expect(c.isRecording)
+    #expect(c.startedBy == .auto)
+    await c.stop()
+}
+
+@MainActor @Test func quietSpellDoesNotEndDetectedMeeting() async throws {
+    let (a, c, act, clock, _) = makeAuto()
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    clock.advance(minutes: 30)   // a long break with nobody speaking, call still open
+    await c.checkAutoStop()
+    await run(a, clock, seconds: 2)
+    #expect(c.isRecording)
+    await c.stop()
+}
+
+@MainActor @Test func skipAfterMeetingEndedDeletesItsFiles() async throws {
+    let (a, c, act, clock, dir) = makeAuto()
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    guard case let .recording(_, url) = c.state else { Issue.record("not recording"); return }
+    act.hungUp()
+    await run(a, clock, seconds: 25)
+    #expect(c.state == .idle && mdFiles(dir).count == 1)
+    await a.skip(recording: url)
+    #expect(mdFiles(dir).isEmpty)
+    #expect(audioFiles(dir).isEmpty)
+}
+
+@MainActor @Test func staleSkipLeavesNewerMeetingAlone() async throws {
+    let (a, c, act, clock, dir) = makeAuto()
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    guard case let .recording(_, first) = c.state else { Issue.record("not recording"); return }
+    act.hungUp()
+    await run(a, clock, seconds: 25)
+    try FileManager.default.removeItem(at: first)   // the user already deleted it
+    clock.advance(minutes: 1)
+    act.inCall()
+    await run(a, clock, seconds: 5)
+    #expect(c.isRecording)
+    await a.skip(recording: first)   // a click on the old notification
+    #expect(c.isRecording)
+    await c.stop()
+    #expect(mdFiles(dir).count == 1)
 }

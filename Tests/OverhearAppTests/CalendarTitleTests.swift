@@ -3,8 +3,9 @@ import Testing
 @testable import OverhearApp
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)
-private func ev(_ title: String, _ startMin: Double, _ endMin: Double, allDay: Bool = false) -> CalendarTitle.Event {
-    CalendarTitle.Event(title: title, start: now + startMin * 60, end: now + endMin * 60, allDay: allDay)
+private func ev(_ title: String, _ startMin: Double, _ endMin: Double, allDay: Bool = false,
+                 busy: Bool = true) -> CalendarTitle.Event {
+    CalendarTitle.Event(title: title, start: now + startMin * 60, end: now + endMin * 60, allDay: allDay, busy: busy)
 }
 
 @Test func picksEventInProgress() {
@@ -30,4 +31,9 @@ private func ev(_ title: String, _ startMin: Double, _ endMin: Double, allDay: B
 @Test func noneGivesNil() {
     #expect(CalendarTitle.pick([], now: now) == nil)
     #expect(CalendarTitle.pick([ev("  ", -5, 25)], now: now) == nil)
+}
+
+@Test func skipsFreeOrDeclinedEvents() {
+    // A "free" focus block, or an invitation turned down, is not the meeting being joined.
+    #expect(CalendarTitle.pick([ev("Focus time", -1, 60, busy: false), ev("Sync", -30, 30)], now: now) == "Sync")
 }

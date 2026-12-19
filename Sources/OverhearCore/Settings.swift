@@ -56,7 +56,7 @@ public struct Settings: Codable, Equatable, Sendable {
             .appendingPathComponent("Documents/overhear", isDirectory: true),
         myName: "Me",
         micDeviceUID: nil,
-        meetingAppBundleIDs: ["com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos"],
+        meetingAppBundleIDs: ["com.microsoft.teams2", "com.microsoft.teams"],
         asrModel: "nemotron-unified-0.6b"
     )
 

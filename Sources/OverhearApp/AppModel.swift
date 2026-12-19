@@ -45,12 +45,12 @@ public final class AppModel: ObservableObject {
             activity: { AudioProcesses.activity(bundleIDs: c.settings.meetingAppBundleIDs) },
             title: { c.settings.useCalendarTitles ? CalendarTitle.current() : nil })
         let notifier = notifier
-        autoRecorder.onAutoStart = { title, app in
-            notifier.recordingStarted(title: title, app: app.map(Self.appName) ?? "meeting app")
+        autoRecorder.onAutoStart = { title, app, file in
+            notifier.recordingStarted(title: title, app: app.map(Self.appName) ?? "meeting app", file: file)
         }
         loader.onProgress = { [weak self] p in self?.modelProgress = p }
         let auto = autoRecorder
-        notifier.onSkip = { await auto.skipCurrentMeeting() }
+        notifier.onSkip = { file in await auto.skip(recording: file) }
         autoRecorder.start()
         // Old audio is cleared at launch as well as after each meeting.
         let folder = s.audioFolder, days = s.keepAudioDays

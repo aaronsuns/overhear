@@ -8,7 +8,8 @@ meeting app's sound. Both go through a speech model that runs on the Mac. The te
 live window within a couple of seconds and is saved as a Markdown file you can read, search or
 hand to an AI later.
 
-- Works with Microsoft Teams and Zoom (any app can be added in Settings).
+- Works with Microsoft Teams. Other apps can be added in Settings; automatic start and stop is
+  only measured with Teams so far.
 - English, Swedish and 23 other European languages, detected automatically.
 - Nothing leaves your Mac. No account, no cloud service, no API key.
 
@@ -100,7 +101,7 @@ most can be changed in the Settings window.
 | `outputFolder` | `~/Documents/overhear` | Where transcripts go |
 | `myName` | `Me` | Your name in transcripts |
 | `micDeviceUID` | none | Microphone to use; none follows the meeting app's microphone |
-| `meetingAppBundleIDs` | Teams (new and classic), Zoom | Apps whose sound is recorded |
+| `meetingAppBundleIDs` | Teams (new and classic) | Apps whose sound is recorded (Zoom: `us.zoom.xos`) |
 | `asrModel` | `nemotron-unified-0.6b` | Live speech model |
 | `keepAudioDays` | `30` | Days to keep each meeting's audio; `0` keeps none |
 | `audioFolder` | `~/Library/Application Support/overhear/recordings` | Where kept audio goes |

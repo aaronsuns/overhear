@@ -20,7 +20,11 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
         (buffers, cont) = AsyncStream.makeStream()
         (restarts, restartCont) = AsyncStream.makeStream()
     }
-    func start() throws { started = true; log?.add("source") }
+    var failStarts = 0
+    func start() throws {
+        if failStarts > 0 { failStarts -= 1; throw CaptureError.noInputDevice }
+        started = true; log?.add("source")
+    }
     var problem: String?
     func stop() { started = false; cont.finish(); restartCont.finish() }
     func sendSecond() {

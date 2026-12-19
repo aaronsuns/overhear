@@ -10,8 +10,11 @@ import OverhearCore
 public final class AutoRecorder: ObservableObject {
     /// The meeting app of the meeting in progress; nil when there is none.
     @Published public private(set) var meetingApp: String?
-    /// Called after a recording was started automatically, with its title and app.
-    public var onAutoStart: (@MainActor (_ title: String, _ app: String?) -> Void)?
+    /// Called after a recording was started automatically, with its title, app and file.
+    public var onAutoStart: (@MainActor (_ title: String, _ app: String?, _ file: URL) -> Void)?
+
+    /// Seconds to wait before trying again after an automatic start failed.
+    static let retryAfter: TimeInterval = 30
 
     private let controller: MeetingController
     private let settings: () -> Settings
@@ -21,6 +24,12 @@ public final class AutoRecorder: ObservableObject {
     private let origin: Date
     private var detector = MeetingDetector()
     private var timer: Task<Void, Never>?
+    /// The meeting in progress should be recorded: set when it starts, cleared when it ends or
+    /// when the user stops or skips its recording. While set, a recording is (re)started whenever
+    /// the controller is free, so a busy controller, a failed start or a limit stop can't lose it.
+    private var wanted = false
+    private var retryAt: Date?
+    private var seenStops = 0
 
     public init(controller: MeetingController, settings: @escaping () -> Settings,
                 activity: @escaping () -> MeetingActivity, title: @escaping () async -> String?,
@@ -38,7 +47,8 @@ public final class AutoRecorder: ObservableObject {
         guard timer == nil else { return }
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.poll()
+                guard let self else { return }
+                await self.poll()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
@@ -46,26 +56,53 @@ public final class AutoRecorder: ObservableObject {
 
     /// One step: observe the meeting apps and start or stop recording.
     public func poll() async {
+        guard settings().autoRecord else {
+            // Off: don't read Core Audio, and start afresh when it is turned on again.
+            detector = MeetingDetector()
+            wanted = false
+            meetingApp = nil
+            return
+        }
         let a = activity()
         switch detector.observe(input: a.input, output: a.output, at: now().timeIntervalSince(origin)) {
         case .started:
             meetingApp = a.app
-            guard settings().autoRecord, controller.state == .idle else { return }
-            let t = await title()
-            await controller.start(title: t, origin: .auto)
-            if case .recording = controller.state { onAutoStart?(t ?? "meeting", a.app) }
+            wanted = true
+            retryAt = nil
+            seenStops = controller.lastStop?.count ?? 0
         case .ended:
             meetingApp = nil
+            wanted = false
             if controller.startedBy == .auto { await controller.stop() }
         case nil:
             break
         }
+        // The user stopped this meeting's recording: leave the rest of the meeting alone.
+        if let last = controller.lastStop, last.count != seenStops {
+            seenStops = last.count
+            if last.origin == .auto, last.reason == .user { wanted = false }
+        }
+        guard wanted, controller.state == .idle, retryAt.map({ now() >= $0 }) ?? true else { return }
+        let t = await title()
+        await controller.start(title: t, origin: .auto)
+        if case let .recording(_, url) = controller.state {
+            retryAt = nil
+            onAutoStart?(t ?? "meeting", meetingApp, url)
+        } else {
+            retryAt = now() + Self.retryAfter
+        }
     }
 
-    /// "Don't record this one": drops the automatic recording of the meeting in progress.
-    /// Nothing more is recorded until that meeting ends.
+    /// "Don't record this one" for the meeting in progress.
     public func skipCurrentMeeting() async {
-        guard controller.startedBy == .auto else { return }
-        await controller.discard()
+        guard controller.startedBy == .auto, let url = controller.currentURL else { return }
+        await skip(recording: url)
+    }
+
+    /// "Don't record this one" for the recording whose transcript is `url` (from its
+    /// notification): deletes it even if it has finished, and touches no other recording.
+    public func skip(recording url: URL) async {
+        if controller.currentURL == url { wanted = false }
+        await controller.discard(recording: url)
     }
 }
