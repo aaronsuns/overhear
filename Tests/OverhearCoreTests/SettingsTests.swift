@@ -66,3 +66,14 @@ private func fileWith(_ s: String) -> URL {
     let off = SettingsStore.load(from: fileWith(#"{"autoRecord":false,"useCalendarTitles":true}"#))
     #expect(off.autoRecord == false && off.useCalendarTitles == true)
 }
+
+@Test func speakersLiveDefaultsOnAndRoundTrips() throws {
+    #expect(Settings.default.speakersLive)
+    var s = Settings.default
+    s.speakersLive = false
+    let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+    #expect(!back.speakersLive)
+    // A settings file from before the setting existed turns it on.
+    let old = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
+    #expect(old.speakersLive)
+}

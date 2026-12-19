@@ -21,6 +21,11 @@ public struct SettingsView: View {
                 Text("Transcribes the meeting again with a better model and labels the other voices by name if you have named them before, else Speaker 1, Speaker 2… Takes a minute or so after the meeting, on this Mac.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Section {
+                Toggle("Label speakers during the meeting", isOn: $model.settings.speakersLive)
+                Text("The live transcript shows Speaker 1, Speaker 2… instead of Others, and the name of a voice you have named once it has heard enough of it. Up to four voices; the after-the-meeting pass corrects the rest.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("Voices") {
                 if model.voiceLibrary.voices.isEmpty {
                     Text("No named voices yet. To name the speakers of a meeting, choose Name speakers… in the menu.")

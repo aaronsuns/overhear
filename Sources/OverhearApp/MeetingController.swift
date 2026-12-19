@@ -48,6 +48,11 @@ public final class MeetingController: ObservableObject {
     public var settings: Settings
     private let makeSources: @MainActor () -> Sources
     private let makeTranscriber: @MainActor (Track) async throws -> any Transcriber
+    /// Makes and loads the live speaker tracker for a meeting (given your name); nil: no live labels.
+    public typealias MakeSpeakerTracker = @Sendable (_ myName: String) async throws -> any SpeakerTracking
+    private let makeSpeakerTracker: MakeSpeakerTracker?
+    /// How long stopping waits for the tracker's last turns.
+    private let trackerFinishLimit: Double
     private let version: String
     private let now: @Sendable () -> Date
 
@@ -65,17 +70,27 @@ public final class MeetingController: ObservableObject {
     private var discarding = false
     private var ticker: Task<Void, Never>?
     private var lastSpeech: Date?
+    /// Live speaker labels of the recording in progress; nil when not tracking.
+    private var liveSpeakers: LiveSpeakers?
+    private var trackerQueue: AsyncStream<[Float]>.Continuation?
+    private var trackerTask: Task<Void, Never>?
+    /// Counts recordings, so events from an old recording's tracker are ignored.
+    private var recordingID = 0
 
     public init(
         settings: Settings,
         makeSources: @escaping @MainActor () -> Sources,
         makeTranscriber: @escaping @MainActor (Track) async throws -> any Transcriber,
+        makeSpeakerTracker: MakeSpeakerTracker? = nil,
+        trackerFinishLimit: Double = 5,
         version: String,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.settings = settings
         self.makeSources = makeSources
         self.makeTranscriber = makeTranscriber
+        self.makeSpeakerTracker = makeSpeakerTracker
+        self.trackerFinishLimit = trackerFinishLimit
         self.version = version
         self.now = now
     }
@@ -133,13 +148,14 @@ public final class MeetingController: ObservableObject {
 
             let stem = url.deletingPathExtension().lastPathComponent
             let audioDir = settings.audioFolder
+            let trackerFeed = startSpeakerTracker()
             for (track, source, t) in ready {
                 transcribers[track] = t
                 let file = try TrackFile(url: audioDir.appendingPathComponent("\(stem)-\(track.rawValue).caf"))
                 trackFiles.append(file)
                 let clock = now
                 pumps.append(Self.pump(
-                    source: source, file: file, transcriber: t,
+                    source: source, file: file, transcriber: t, also: track == .others ? trackerFeed : nil,
                     elapsed: { clock().timeIntervalSince(captureStart) },
                     onWriteError: { [weak self] message in
                         Task { @MainActor in self?.error = "Could not save the audio: \(message)" }
@@ -233,12 +249,18 @@ public final class MeetingController: ObservableObject {
         }
         for l in segmentListeners.values { await l.value }
         for l in listeners { await l.value }
-        write(transcript.flushAll())
+        await finishSpeakerTracker()
+        write(transcript.flushAll(label: labeler))
         pending = []
         let handOver = settings.speakersAfterMeeting && !discarding
         let url = currentURL
         if var i = info {
             i.end = now()
+            if liveSpeakers != nil {
+                var seen = Set([settings.myName])
+                let others = lines.map(\.speaker).filter { seen.insert($0).inserted }
+                i.speakers = [settings.myName] + (others.isEmpty ? [transcript.othersName] : others)
+            }
             i.status = handOver ? .processing : .final
             do { try writer?.finish(info: i, lines: lines) } catch { self.error = "Could not finish the transcript file: \(error)" }
         }
@@ -289,7 +311,7 @@ public final class MeetingController: ObservableObject {
     func tick() {
         refreshProblems()
         guard let start = info?.start else { return }
-        write(transcript.flush(now: now().timeIntervalSince(start)))
+        write(transcript.flush(now: now().timeIntervalSince(start), label: labeler))
     }
 
     private func write(_ new: [TranscriptLine]) {
@@ -317,9 +339,73 @@ public final class MeetingController: ObservableObject {
         pumps = []
         listeners = []
         segmentListeners = [:]
+        trackerQueue?.finish()
+        trackerQueue = nil
+        trackerTask?.cancel()
+        trackerTask = nil
+        liveSpeakers = nil
         ticker = nil
         problem = nil
         lastSpeech = nil
+    }
+
+    /// The label for an others line, while live speakers are tracked.
+    private var labeler: ((TimeInterval, TimeInterval) -> String?)? {
+        guard liveSpeakers != nil else { return nil }
+        return { [unowned self] start, end in self.liveSpeakers?.label(start: start, end: end) }
+    }
+
+    /// Starts the live speaker tracker in the background when the setting is on and returns
+    /// where the others audio goes. The tracker loads while audio queues up, so its clock
+    /// starts with the recording. If it fails, lines stay `Others`.
+    private func startSpeakerTracker() -> AsyncStream<[Float]>.Continuation? {
+        guard settings.speakersLive, let make = makeSpeakerTracker else { return nil }
+        recordingID += 1
+        let id = recordingID
+        liveSpeakers = LiveSpeakers()
+        let (feed, queue) = AsyncStream<[Float]>.makeStream()
+        trackerQueue = queue
+        let name = settings.myName
+        trackerTask = Task.detached(priority: .utility) { [weak self] in
+            guard let tracker = try? await make(name) else {
+                for await _ in feed where Task.isCancelled { break }   // drop the audio
+                return
+            }
+            for await samples in feed {
+                if Task.isCancelled { break }
+                let events = await tracker.feed(samples)
+                if !events.isEmpty { await self?.apply(events, from: id) }
+            }
+            let last = await tracker.finish()
+            if !Task.isCancelled { await self?.apply(last, from: id) }
+        }
+        return queue
+    }
+
+    private func apply(_ events: [LiveSpeakerEvent], from id: Int) {
+        guard id == recordingID, liveSpeakers != nil else { return }
+        for e in events {
+            switch e {
+            case let .turns(t): liveSpeakers?.add(t)
+            case let .named(slot, name): liveSpeakers?.name(slot: slot, as: name)
+            }
+        }
+    }
+
+    /// Waits for the tracker's last turns, at most `trackerFinishLimit` seconds.
+    private func finishSpeakerTracker() async {
+        guard let task = trackerTask else { return }
+        trackerQueue?.finish()
+        // Waiting on a task's value can't be cancelled, so watch it finish instead.
+        let done = DoneFlag()
+        let watcher = Task.detached { await task.value; done.set() }
+        let deadline = Date().addingTimeInterval(trackerFinishLimit)
+        while !done.isSet, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let timedOut = !done.isSet
+        watcher.cancel()
+        if timedOut { task.cancel() }
     }
 
     /// Replaces each finished track file with its compressed copy, off the main thread.
@@ -342,6 +428,7 @@ public final class MeetingController: ObservableObject {
     /// with silence so the track stays on the wall clock.
     private nonisolated static func pump(
         source: any CaptureSource, file: TrackFile, transcriber: any Transcriber,
+        also: AsyncStream<[Float]>.Continuation?,
         elapsed: @escaping @Sendable () -> TimeInterval,
         onWriteError: @escaping @Sendable (String) -> Void
     ) -> Task<Void, Never> {
@@ -357,6 +444,9 @@ public final class MeetingController: ObservableObject {
                     if !reported { reported = true; onWriteError("\(error)") }
                 }
                 modelQueue.yield(b)
+                if let also, let data = b.floatChannelData {
+                    also.yield(Array(UnsafeBufferPointer(start: data[0], count: Int(b.frameLength))))
+                }
             }
             let resampler = Resampler()
             var gaps = GapFiller(rate: 16_000)
@@ -372,6 +462,7 @@ public final class MeetingController: ObservableObject {
             }
             save(resampler.flush())
             modelQueue.finish()
+            also?.finish()
             await feeder.value
         }
     }
@@ -382,4 +473,12 @@ public final class MeetingController: ObservableObject {
         memset(s.floatChannelData![0], 0, frames * 4)
         return s
     }
+}
+
+/// Set once from any thread.
+private final class DoneFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func set() { lock.lock(); done = true; lock.unlock() }
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return done }
 }

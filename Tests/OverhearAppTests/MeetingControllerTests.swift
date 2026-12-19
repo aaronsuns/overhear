@@ -372,3 +372,107 @@ final class Clock: @unchecked Sendable {
     await c.discard()
     #expect(finished.isEmpty)
 }
+
+// MARK: - Live speaker labels
+
+actor FakeTracker: SpeakerTracking {
+    private let atFinish: [LiveSpeakerEvent]
+    private let slowFinish: Bool
+    private(set) var fed = 0
+    init(atFinish: [LiveSpeakerEvent], slowFinish: Bool = false) {
+        self.atFinish = atFinish
+        self.slowFinish = slowFinish
+    }
+    func feed(_ samples: [Float]) async -> [LiveSpeakerEvent] { fed += samples.count; return [] }
+    func finish() async -> [LiveSpeakerEvent] {
+        if slowFinish { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+        return atFinish
+    }
+}
+
+@MainActor
+private func liveMake(tracker: MeetingController.MakeSpeakerTracker?, live: Bool = true,
+                      others: [Segment], finishLimit: Double = 5) -> (MeetingController, FakeSource, URL) {
+    let dir = tmpDir()
+    var s = Settings.default
+    s.speakersAfterMeeting = false
+    s.speakersLive = live
+    s.outputFolder = dir
+    s.keepAudioDays = 0
+    s.audioFolder = dir.appendingPathComponent("recordings", isDirectory: true)
+    let meSrc = FakeSource(), othersSrc = FakeSource()
+    let meT = FakeTranscriber([]), othersT = FakeTranscriber(others)
+    let c = MeetingController(
+        settings: s,
+        makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
+        makeTranscriber: { track in track == .me ? meT : othersT },
+        makeSpeakerTracker: tracker,
+        trackerFinishLimit: finishLimit,
+        version: "test")
+    return (c, othersSrc, dir)
+}
+
+private let twoVoices: [LiveSpeakerEvent] = [
+    .turns([SpeakerTurn(start: 0, end: 5, speaker: "0"), SpeakerTurn(start: 5, end: 10, speaker: "1"),
+            SpeakerTurn(start: 10, end: 15, speaker: "2")]),
+    .named(slot: "1", name: "Anna"),
+]
+private let threeLines = [
+    Segment(track: .others, start: 1, end: 3, text: "First.", isFinal: true),
+    Segment(track: .others, start: 6, end: 8, text: "Second.", isFinal: true),
+    Segment(track: .others, start: 11, end: 13, text: "Third.", isFinal: true),
+]
+
+@MainActor @Test func linesLabelledBySpeaker() async throws {
+    let tracker = FakeTracker(atFinish: twoVoices)
+    let (c, others, dir) = liveMake(tracker: { _ in tracker }, others: threeLines)
+    await c.start(title: "a")
+    others.sendSecond()
+    await c.stop()
+    #expect(c.lines.map(\.speaker) == ["Speaker 1", "Anna", "Speaker 2"])
+    let text = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(text.contains("[00:00:06] Anna: Second."))
+    #expect(text.contains("speakers: [\"Me\", \"Speaker 1\", \"Anna\", \"Speaker 2\"]"))
+    let fed = await tracker.fed
+    #expect((16_000...16_100).contains(fed), "fed \(fed)")   // the others audio at 16 kHz, as written
+}
+
+@MainActor @Test func trackerFailureKeepsOthers() async throws {
+    struct Boom: Error {}
+    let (c, others, _) = liveMake(tracker: { _ in throw Boom() }, others: threeLines)
+    await c.start(title: "a")
+    others.sendSecond()
+    await c.stop()
+    #expect(c.lines.map(\.speaker) == ["Others", "Others", "Others"])
+    #expect(c.error == nil)
+}
+
+@MainActor @Test func liveOffKeepsOthers() async throws {
+    let made = Calls0()
+    let (c, others, _) = liveMake(tracker: { _ in made.hit(); return FakeTracker(atFinish: twoVoices) }, live: false,
+                                  others: threeLines)
+    await c.start(title: "a")
+    others.sendSecond()
+    await c.stop()
+    #expect(c.lines.map(\.speaker) == ["Others", "Others", "Others"])
+    #expect(made.count == 0)
+}
+
+@MainActor @Test func slowTrackerDoesNotHoldStop() async throws {
+    let (c, others, _) = liveMake(tracker: { _ in FakeTracker(atFinish: twoVoices, slowFinish: true) },
+                                  others: threeLines, finishLimit: 0.3)
+    await c.start(title: "a")
+    others.sendSecond()
+    let t0 = Date()
+    await c.stop()
+    #expect(Date().timeIntervalSince(t0) < 5)
+    #expect(c.state == .idle)
+    #expect(c.lines.map(\.speaker) == ["Others", "Others", "Others"])
+}
+
+final class Calls0: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func hit() { lock.lock(); n += 1; lock.unlock() }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+}

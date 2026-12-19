@@ -31,3 +31,10 @@ pyannote speaker-diarization-community-1, by pyannoteAI (telling speakers apart)
   https://creativecommons.org/licenses/by/4.0/
   Downloaded as the Core ML conversion by FluidInference
   (https://huggingface.co/FluidInference/speaker-diarization-coreml).
+
+Streaming Sortformer 4spk v2.1, by NVIDIA (telling speakers apart during the meeting)
+  https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2.1
+  NVIDIA Open Model License:
+  https://developer.nvidia.com/open-model-license
+  Downloaded as the Core ML conversion by FluidInference
+  (https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml).

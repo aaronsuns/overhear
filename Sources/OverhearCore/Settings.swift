@@ -23,6 +23,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var useCalendarTitles: Bool
     /// After each meeting, transcribe it again and tell the other voices apart (Speaker 1, 2…).
     public var speakersAfterMeeting: Bool
+    /// Tell the others' voices apart while recording (Speaker 1, Speaker 2… or a known name).
+    public var speakersLive: Bool
 
     public init(
         outputFolder: URL,
@@ -36,7 +38,8 @@ public struct Settings: Codable, Equatable, Sendable {
         maxRecordingMinutes: Int = 240,
         autoRecord: Bool = true,
         useCalendarTitles: Bool = false,
-        speakersAfterMeeting: Bool = true
+        speakersAfterMeeting: Bool = true,
+        speakersLive: Bool = true
     ) {
         self.outputFolder = outputFolder
         self.myName = myName
@@ -50,6 +53,7 @@ public struct Settings: Codable, Equatable, Sendable {
         self.autoRecord = autoRecord
         self.useCalendarTitles = useCalendarTitles
         self.speakersAfterMeeting = speakersAfterMeeting
+        self.speakersLive = speakersLive
     }
 
     public static let defaultAudioFolder = FileManager.default.homeDirectoryForCurrentUser
@@ -66,7 +70,7 @@ public struct Settings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel, keepAudioDays, audioFolder
-        case stopAfterQuietMinutes, maxRecordingMinutes, autoRecord, useCalendarTitles, speakersAfterMeeting
+        case stopAfterQuietMinutes, maxRecordingMinutes, autoRecord, useCalendarTitles, speakersAfterMeeting, speakersLive
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,6 +102,7 @@ public struct Settings: Codable, Equatable, Sendable {
         autoRecord = try c.decodeIfPresent(Bool.self, forKey: .autoRecord) ?? d.autoRecord
         useCalendarTitles = try c.decodeIfPresent(Bool.self, forKey: .useCalendarTitles) ?? d.useCalendarTitles
         speakersAfterMeeting = try c.decodeIfPresent(Bool.self, forKey: .speakersAfterMeeting) ?? d.speakersAfterMeeting
+        speakersLive = try c.decodeIfPresent(Bool.self, forKey: .speakersLive) ?? d.speakersLive
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -114,6 +119,7 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encode(autoRecord, forKey: .autoRecord)
         try c.encode(useCalendarTitles, forKey: .useCalendarTitles)
         try c.encode(speakersAfterMeeting, forKey: .speakersAfterMeeting)
+        try c.encode(speakersLive, forKey: .speakersLive)
     }
 }
 

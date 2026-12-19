@@ -40,6 +40,11 @@ public final class AppModel: ObservableObject {
                         app: bundle.map(Self.appName) ?? "system audio")
             },
             makeTranscriber: { _ in NemotronTranscriber(engine: try await loader.load()) },
+            makeSpeakerTracker: { myName in
+                let t = LiveSpeakerTracker(library: VoiceLibrary.load(), myName: myName)
+                try await t.load()
+                return t
+            },
             version: Self.version)
         let c = controller
         let pass = FinalPass()

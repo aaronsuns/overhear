@@ -17,7 +17,7 @@ hand to an AI later.
 
 Early. Recording starts and stops by itself with your meetings, and after each meeting the other
 voices are told apart (Speaker 1, Speaker 2…). Name a voice once and later meetings use the
-name. Live speaker labels during the meeting are planned.
+name, during the meeting as well as after it.
 
 ## Automatic recording
 
@@ -63,7 +63,10 @@ status: final
 [00:00:15] Sam: Testing, testing, testing this application.
 ```
 
-While recording, everyone on the other side is `Others`. When the meeting ends, overhear
+While recording, the other side's lines say who spoke: `Speaker 1`, `Speaker 2`…, or the name of
+a voice you have named once overhear has heard about four seconds of it (it checks every 20
+seconds). This tells up to four voices apart and labels each line about three seconds after it
+is said. When the meeting ends, overhear
 transcribes it again with a more accurate model (Parakeet TDT v3) and tells the other voices
 apart, then rewrites the file with `Speaker 1`, `Speaker 2`… This takes a minute or so, runs on
 the Mac in the background, and waits if another meeting starts. `status` is `live` while
@@ -130,6 +133,7 @@ most can be changed in the Settings window.
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
 | `autoRecord` | `true` | Start and stop recording with meetings |
 | `useCalendarTitles` | `false` | Name meetings after the calendar event in progress |
+| `speakersLive` | `true` | Label the other voices in the live transcript |
 | `speakersAfterMeeting` | `true` | After each meeting, transcribe again, tell the other voices apart and name the ones you named before |
 
 ## How it works
@@ -145,6 +149,10 @@ most can be changed in the Settings window.
 - After the meeting, both tracks are transcribed again with Parakeet TDT v3, and the others track
   goes through FluidAudio's offline speaker diarization (pyannote community-1). Each word gets the
   voice heard at that moment; your own track needs none, since it is only you.
+- During the meeting, the others track also goes through FluidAudio's streaming Sortformer
+  (NVIDIA, four speaker slots, 2 s chunks, under 3 % of real time on an M1 Pro). Every 20 s the
+  longest recent speech of each unnamed slot (up to 15 s, from the last 3 minutes) is embedded
+  with the same model as the voice library and compared with it.
 - The diarizer also gives each voice an embedding (256 numbers). A named voice keeps up to ten,
   one per meeting it was named in; a voice in a new meeting gets the name whose closest sample is
   within a cosine distance of 0.4, each name at most once per meeting.
