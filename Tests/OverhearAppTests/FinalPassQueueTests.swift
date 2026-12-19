@@ -56,6 +56,16 @@ private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainAct
 
 private func text(_ u: URL) throws -> String { try String(contentsOf: u, encoding: .utf8) }
 
+/// Waits until `condition` holds (fails the test after 5 s), instead of guessing a delay.
+@MainActor
+private func waitFor(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    for _ in 0..<500 {
+        if condition() { return }
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    Issue.record("condition not met within 5 s", sourceLocation: sourceLocation)
+}
+
 @MainActor @Test func rewritesWithSpeakersAndFinal() async throws {
     let dir = tmpDir()
     let md = try meeting(in: dir)
@@ -233,10 +243,11 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     let slow = Slow(slowRuns: 1)
     let q = slowQueue(dir, slow: slow, recording: { recording })
     q.enqueue(md)
-    try await Task.sleep(nanoseconds: 200_000_000)
-    #expect(slow.count == 1)
+    try await waitFor { slow.count == 1 }
     recording = true
-    try await Task.sleep(nanoseconds: 300_000_000)
+    // Stopped: the attempt mark comes off and the file waits, still processing.
+    try await waitFor { !((try? text(md)) ?? "").contains("final_pass_attempts") }
+    #expect(slow.count == 1)
     #expect(MeetingFile.status(of: md) == .processing)
     #expect(!(try text(md)).contains("final_pass_error"))
     recording = false
@@ -251,7 +262,7 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     let slow = Slow(slowRuns: 1)
     let q = slowQueue(dir, slow: slow, recording: { false })
     q.enqueue(md)
-    try await Task.sleep(nanoseconds: 200_000_000)
+    try await waitFor { slow.count == 1 }
     try FileManager.default.removeItem(at: md)
     await q.idle()
     #expect(q.current == nil)
@@ -261,9 +272,10 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
 @MainActor @Test func quitDuringPassResumesNextLaunch() async throws {
     let dir = tmpDir()
     let md = try meeting(in: dir)
-    let q = slowQueue(dir, slow: Slow(slowRuns: 1), recording: { false })
+    let slow = Slow(slowRuns: 1)
+    let q = slowQueue(dir, slow: slow, recording: { false })
     q.enqueue(md)
-    try await Task.sleep(nanoseconds: 200_000_000)
+    try await waitFor { slow.count == 1 }
     q.prepareForQuit()
     // Next launch: a fresh queue runs it again rather than giving up.
     let calls = Calls()
@@ -281,7 +293,8 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     q.enqueue(md)
     await q.idle()
     let saved = MeetingVoices.load(dir.appendingPathComponent("voices/2026-12-19-1000-sync.json"))
-    #expect(saved == ["Speaker 1": [1, 0], "Anna": [0, 1]])
+    #expect(saved == [MeetingVoice(id: "Anna", label: "Anna", embedding: [0, 1]),
+                      MeetingVoice(id: "Speaker 1", label: "Speaker 1", embedding: [1, 0])])
 }
 
 @MainActor @Test func noVoicesNoMeetingVoicesFile() async throws {

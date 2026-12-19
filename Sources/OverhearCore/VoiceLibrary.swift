@@ -107,19 +107,34 @@ public struct VoiceLibrary: Codable, Equatable, Sendable {
     }
 }
 
-/// One meeting's voices after the pass: speaker label in the transcript → embedding.
+/// One voice of a meeting, kept after the pass so it can be named. `id` is its label when the
+/// pass wrote it and never changes; `label` is what the transcript calls it now.
+public struct MeetingVoice: Codable, Equatable, Sendable {
+    public var id: String
+    public var label: String
+    public var embedding: [Float]
+
+    public init(id: String, label: String, embedding: [Float]) {
+        self.id = id
+        self.label = label
+        self.embedding = embedding
+    }
+}
+
+/// Each meeting's voices, in `<folder>/<transcript stem>.json`.
 public enum MeetingVoices {
     public static func url(for transcript: URL, in folder: URL = VoiceLibrary.meetingsFolder) -> URL {
         folder.appendingPathComponent(transcript.deletingPathExtension().lastPathComponent + ".json")
     }
 
-    public static func load(_ url: URL) -> [String: [Float]] {
+    /// Empty when the file is missing or unreadable.
+    public static func load(_ url: URL) -> [MeetingVoice] {
         guard let data = try? Data(contentsOf: url),
-              let v = try? JSONDecoder().decode([String: [Float]].self, from: data) else { return [:] }
+              let v = try? JSONDecoder().decode([MeetingVoice].self, from: data) else { return [] }
         return v
     }
 
-    public static func save(_ voices: [String: [Float]], to url: URL) throws {
+    public static func save(_ voices: [MeetingVoice], to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(voices).write(to: url, options: .atomic)
     }

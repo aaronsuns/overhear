@@ -92,8 +92,10 @@ private func lib(_ pairs: (String, [Float])...) -> VoiceLibrary {
     let url = MeetingVoices.url(for: URL(fileURLWithPath: "/x/2026-12-19-1334-standup.md"), in: folder)
     #expect(url.lastPathComponent == "2026-12-19-1334-standup.json")
     #expect(MeetingVoices.load(url).isEmpty)
-    try MeetingVoices.save(["Speaker 1": v(0), "Anna": v(1)], to: url)
-    #expect(MeetingVoices.load(url) == ["Speaker 1": v(0), "Anna": v(1)])
+    let voices = [MeetingVoice(id: "Speaker 1", label: "Speaker 1", embedding: v(0)),
+                  MeetingVoice(id: "Anna", label: "Anna", embedding: v(1))]
+    try MeetingVoices.save(voices, to: url)
+    #expect(MeetingVoices.load(url) == voices)
 }
 
 @Test func nameValidation() {

@@ -121,7 +121,10 @@ public final class FinalPassQueue: ObservableObject {
                 "model": MeetingFile.yamlString(FinalPass.modelName),
             ]) { $1 }, remove: [Self.attemptField])
             // Kept so the speakers can be named afterwards.
-            if !r.voices.isEmpty { try? MeetingVoices.save(r.voices, to: MeetingVoices.url(for: url, in: voicesFolder)) }
+            if !r.voices.isEmpty {
+                let voices = r.voices.keys.sorted().map { MeetingVoice(id: $0, label: $0, embedding: r.voices[$0]!) }
+                try? MeetingVoices.save(voices, to: MeetingVoices.url(for: url, in: voicesFolder))
+            }
         case .failure where job.isCancelled:
             // A meeting started: try again once it is over.
             try? MeetingFile.rewrite(url: url, lines: nil, set: [:], remove: [Self.attemptField])
