@@ -16,7 +16,8 @@ hand to an AI later.
 ## Status
 
 Early. Recording starts and stops by itself with your meetings, and after each meeting the other
-voices are told apart (Speaker 1, Speaker 2…). Naming them with a voice library is planned.
+voices are told apart (Speaker 1, Speaker 2…). Name a voice once and later meetings use the
+name. Live speaker labels during the meeting are planned.
 
 ## Automatic recording
 
@@ -70,6 +71,19 @@ recording, `processing` during that pass and `final` after it. If the pass fails
 transcript stays and the file says why (`final_pass_error:`). A recording also stops by itself
 after 15 minutes without speech or after 4 hours; the file then says why (`stopped:`).
 
+### Naming the speakers
+
+Choose **Name speakers…** in the menu, pick a meeting, and type the names of the voices you
+recognise (each one shows a couple of things they said, and **Listen** plays a few seconds while
+the meeting's audio is kept). The transcript is rewritten with the names, and overhear remembers
+the voices: in later meetings a voice that sounds close enough to a named one gets that name by
+itself, and the others stay `Speaker 1`, `Speaker 2`… If the pass split one person into two
+voices, give both the same name. A wrong name can be corrected the same way.
+
+Voices are kept only on this Mac, as numbers that describe how a person sounds (not audio):
+named voices in `~/Library/Application Support/overhear/voices.json`, each meeting's voices for
+30 days in `voices/` beside it. **Settings → Voices** lists the names and forgets one.
+
 Each meeting's audio is kept for 30 days, compressed (a few MB an hour), in a separate folder, so
 a meeting can be transcribed again with a better model. It never goes into the transcripts
 folder, which may be a git repository.
@@ -115,7 +129,7 @@ most can be changed in the Settings window.
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
 | `autoRecord` | `true` | Start and stop recording with meetings |
 | `useCalendarTitles` | `false` | Name meetings after the calendar event in progress |
-| `speakersAfterMeeting` | `true` | After each meeting, transcribe again and tell the other voices apart |
+| `speakersAfterMeeting` | `true` | After each meeting, transcribe again, tell the other voices apart and name the ones you named before |
 
 ## How it works
 
@@ -130,6 +144,9 @@ most can be changed in the Settings window.
 - After the meeting, both tracks are transcribed again with Parakeet TDT v3, and the others track
   goes through FluidAudio's offline speaker diarization (pyannote community-1). Each word gets the
   voice heard at that moment; your own track needs none, since it is only you.
+- The diarizer also gives each voice an embedding (256 numbers). A named voice keeps up to ten,
+  one per meeting it was named in; a voice in a new meeting gets the name whose closest sample is
+  within a cosine distance of 0.4, each name at most once per meeting.
 
 ## Licence
 

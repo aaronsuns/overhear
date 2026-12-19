@@ -60,6 +60,7 @@ public struct MenuView: View {
             }
             Divider()
             Button("Show live transcript") { open("live") }
+            Button("Name speakers…") { open("speakers") }
             Button("Open transcripts folder") { model.openOutputFolder() }
             Button("Settings…") { open("settings") }
             Divider()

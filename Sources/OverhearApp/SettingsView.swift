@@ -17,7 +17,23 @@ public struct SettingsView: View {
                     Button("Choose…", action: chooseFolder)
                 }
                 Toggle("Tell speakers apart after the meeting", isOn: $model.settings.speakersAfterMeeting)
-                Text("Transcribes the meeting again with a better model and labels the other voices Speaker 1, Speaker 2… Takes a minute or so after the meeting, on this Mac.")
+                Text("Transcribes the meeting again with a better model and labels the other voices by name if you have named them before, else Speaker 1, Speaker 2… Takes a minute or so after the meeting, on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Section("Voices") {
+                if model.voiceLibrary.voices.isEmpty {
+                    Text("No named voices yet. To name the speakers of a meeting, choose Name speakers… in the menu.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(model.voiceLibrary.voices, id: \.name) { v in
+                    HStack {
+                        Text(v.name)
+                        Text(v.samples.count == 1 ? "1 meeting" : "\(v.samples.count) meetings").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Forget") { model.forgetVoice(v.name) }
+                    }
+                }
+                Text("Voices are kept only on this Mac, as numbers that describe how each person sounds, not as audio.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Audio") {

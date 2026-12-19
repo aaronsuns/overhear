@@ -17,6 +17,8 @@ public final class AppModel: ObservableObject {
         }
     }
     @Published public private(set) var modelProgress: Double?
+    /// The voices the user has named.
+    @Published public private(set) var voiceLibrary = VoiceLibrary.load()
     public let controller: MeetingController
     public let autoRecorder: AutoRecorder
     public let finalPass: FinalPassQueue
@@ -76,8 +78,26 @@ public final class AppModel: ObservableObject {
         notifier.onSkip = { file in await auto.skip(recording: file) }
         autoRecorder.start()
         // Old audio is cleared at launch as well as after each meeting.
-        let folder = s.audioFolder, days = s.keepAudioDays
-        Task.detached(priority: .background) { AudioRetention.sweep(folder: folder, keepDays: days) }
+        let folder = s.audioFolder, days = s.keepAudioDays, output = s.outputFolder
+        Task.detached(priority: .background) {
+            AudioRetention.sweep(folder: folder, keepDays: days)
+            SpeakerNaming.sweep(outputFolder: output)
+        }
+    }
+
+    /// Names the speakers of `transcript` (label → name) and remembers their voices.
+    public func nameSpeakers(in transcript: URL, names: [String: String]) throws {
+        var library = VoiceLibrary.load()
+        try SpeakerNaming.apply(transcript: transcript, names: names, library: &library)
+        try library.save()
+        voiceLibrary = library
+    }
+
+    public func forgetVoice(_ name: String) {
+        var library = VoiceLibrary.load()
+        library.forget(name)
+        try? library.save()
+        voiceLibrary = library
     }
 
     public var isFirstRun: Bool {

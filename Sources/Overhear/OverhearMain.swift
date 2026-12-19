@@ -36,6 +36,10 @@ struct OverhearMain: App {
         Window("Live transcript", id: "live") {
             LiveWindow(controller: model.controller)
         }
+        Window("Name speakers", id: "speakers") {
+            NameSpeakersView(model: model)
+        }
+        .windowResizability(.contentSize)
         Window("overhear Settings", id: "settings") {
             SettingsView(model: model)
         }
