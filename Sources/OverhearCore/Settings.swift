@@ -10,6 +10,10 @@ public struct Settings: Codable, Equatable, Sendable {
     public var meetingAppBundleIDs: [String]
     public var keepAudio: Bool
     public var asrModel: String
+    /// Stop when neither side has said anything for this many minutes; 0 = never.
+    public var stopAfterQuietMinutes: Int
+    /// Stop when a recording reaches this length; 0 = no limit.
+    public var maxRecordingMinutes: Int
 
     public init(
         outputFolder: URL,
@@ -17,7 +21,9 @@ public struct Settings: Codable, Equatable, Sendable {
         micDeviceUID: String?,
         meetingAppBundleIDs: [String],
         keepAudio: Bool,
-        asrModel: String
+        asrModel: String,
+        stopAfterQuietMinutes: Int = 15,
+        maxRecordingMinutes: Int = 240
     ) {
         self.outputFolder = outputFolder
         self.myName = myName
@@ -25,6 +31,8 @@ public struct Settings: Codable, Equatable, Sendable {
         self.meetingAppBundleIDs = meetingAppBundleIDs
         self.keepAudio = keepAudio
         self.asrModel = asrModel
+        self.stopAfterQuietMinutes = stopAfterQuietMinutes
+        self.maxRecordingMinutes = maxRecordingMinutes
     }
 
     public static let `default` = Settings(
@@ -39,6 +47,7 @@ public struct Settings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case outputFolder, myName, micDeviceUID, meetingAppBundleIDs, keepAudio, asrModel
+        case stopAfterQuietMinutes, maxRecordingMinutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -54,6 +63,9 @@ public struct Settings: Codable, Equatable, Sendable {
         meetingAppBundleIDs = try c.decodeIfPresent([String].self, forKey: .meetingAppBundleIDs) ?? d.meetingAppBundleIDs
         keepAudio = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) ?? d.keepAudio
         asrModel = try c.decodeIfPresent(String.self, forKey: .asrModel) ?? d.asrModel
+        stopAfterQuietMinutes = try c.decodeIfPresent(Int.self, forKey: .stopAfterQuietMinutes)
+            ?? d.stopAfterQuietMinutes
+        maxRecordingMinutes = try c.decodeIfPresent(Int.self, forKey: .maxRecordingMinutes) ?? d.maxRecordingMinutes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -64,6 +76,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encode(meetingAppBundleIDs, forKey: .meetingAppBundleIDs)
         try c.encode(keepAudio, forKey: .keepAudio)
         try c.encode(asrModel, forKey: .asrModel)
+        try c.encode(stopAfterQuietMinutes, forKey: .stopAfterQuietMinutes)
+        try c.encode(maxRecordingMinutes, forKey: .maxRecordingMinutes)
     }
 }
 

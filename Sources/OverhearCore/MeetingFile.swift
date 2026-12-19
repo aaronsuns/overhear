@@ -13,6 +13,8 @@ public struct MeetingInfo: Sendable, Equatable {
     public var model: String
     public var version: String
     public var status: Status
+    /// Set when the recording stopped by itself, saying why.
+    public var stoppedBy: String?
 
     public init(title: String, start: Date, end: Date?, app: String, languages: [String], attendees: [String],
                 speakers: [String], model: String, version: String, status: Status) {
@@ -85,7 +87,7 @@ public enum MeetingFile {
         model: \(q(i.model))
         overhear_version: \(q(i.version))
         status: \(i.status.rawValue)
-        ---
+        \(i.stoppedBy.map { "stopped: \(q($0))\n" } ?? "")---
 
         """
     }

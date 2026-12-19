@@ -8,16 +8,13 @@ import OverhearCore
 /// The model emits words as it goes and does not revise them, so a sentence becomes final as
 /// soon as it ends: at . ? ! or after a pause. The unfinished sentence is the pending text.
 public actor NemotronTranscriber: Transcriber {
-    /// A pause this long between two words ends a segment even without punctuation.
-    static let pauseSeconds: TimeInterval = 1.2
-
     public nonisolated let segments: AsyncStream<Segment>
     private let continuation: AsyncStream<Segment>.Continuation
     private let engine: NemotronModel
     private var manager: StreamingUnifiedAsrManager?
     private var track: Track = .others
     private var offset: TimeInterval = 0
-    private var words: [WordTiming] = []
+    private var builder = SentenceBuilder()
 
     public init(engine: NemotronModel) {
         self.engine = engine
@@ -38,41 +35,30 @@ public actor NemotronTranscriber: Transcriber {
         } catch {
             return
         }
-        take(await m.consumeWordTimings(), final: false)
+        take(await m.consumeTokenTimings(), final: false)
     }
 
     public func finish() async throws {
         if let m = manager {
             _ = try await m.finish()
-            take(await m.consumeWordTimings(), final: true)
+            take(await m.consumeTokenTimings(), final: true)
             await m.cleanup()
             manager = nil
         }
         continuation.finish()
     }
 
-    private func take(_ new: [WordTiming], final: Bool) {
-        for w in new {
-            if let last = words.last, w.startTime - last.endTime >= Self.pauseSeconds { emit() }
-            words.append(w)
-            if let c = w.word.trimmingCharacters(in: .whitespaces).last, ".?!".contains(c) { emit() }
+    // Raw pieces, not FluidAudio's words: its grouping restarts at every batch, which split
+    // words that straddle two batches ("record ing").
+    private func take(_ tokens: [TokenTiming], final: Bool) {
+        var done: [SentenceBuilder.Sentence] = []
+        for t in tokens { done += builder.add(token: t.token, start: t.startTime, end: t.endTime) }
+        if final { done += builder.flush() }
+        for s in done {
+            continuation.yield(Segment(track: track, start: offset + s.start, text: s.text, isFinal: true))
         }
-        if final {
-            emit()
-        } else if !words.isEmpty {
-            continuation.yield(Segment(track: track, start: offset + words[0].startTime, text: text(), isFinal: false))
+        if !final, !tokens.isEmpty, let text = builder.pendingText, let start = builder.pendingStart {
+            continuation.yield(Segment(track: track, start: offset + start, text: text, isFinal: false))
         }
-    }
-
-    private func emit() {
-        guard !words.isEmpty else { return }
-        let t = text()
-        let start = offset + words[0].startTime
-        words.removeAll()
-        if !t.isEmpty { continuation.yield(Segment(track: track, start: start, text: t, isFinal: true)) }
-    }
-
-    private func text() -> String {
-        words.map { $0.word.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

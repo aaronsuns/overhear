@@ -18,6 +18,16 @@ public struct SettingsView: View {
                 }
                 Toggle("Keep the audio recordings", isOn: $model.settings.keepAudio)
             }
+            Section("Stop by itself") {
+                Picker("When nobody has spoken for", selection: $model.settings.stopAfterQuietMinutes) {
+                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
+                    Text("Never").tag(0)
+                }
+                Picker("When the recording reaches", selection: $model.settings.maxRecordingMinutes) {
+                    ForEach([60, 120, 180, 240, 480], id: \.self) { Text("\($0 / 60) h").tag($0) }
+                    Text("No limit").tag(0)
+                }
+            }
             Section("You") {
                 TextField("Your name in transcripts", text: $model.settings.myName)
                 Picker("Microphone", selection: $model.settings.micDeviceUID) {

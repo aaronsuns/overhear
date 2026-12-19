@@ -67,7 +67,7 @@ private func tmpDir() -> URL {
 @MainActor
 private func make(
     folder: URL = tmpDir(), keepAudio: Bool = false, systemWide: Bool = false,
-    me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil
+    me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil, clock: Clock? = nil
 ) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
     var s = Settings.default
     s.outputFolder = folder
@@ -78,7 +78,8 @@ private func make(
         settings: s,
         makeSources: { (me: meSrc, others: othersSrc, app: "Microsoft Teams") },
         makeTranscriber: { track in track == .me ? meT : othersT },
-        version: "test")
+        version: "test",
+        now: clock.map { c in { c.now } } ?? Date.init)
     return (c, meSrc, othersSrc, meT, othersT, folder)
 }
 
@@ -195,4 +196,61 @@ private func cafFiles(_ dir: URL) -> [URL] {
     let events = log.take()
     // Models load while nothing is captured, so no audio queues up and both clocks start together.
     #expect(events == ["transcriber", "transcriber", "source", "source"])
+}
+
+
+final class Clock: @unchecked Sendable {
+    var now = Date(timeIntervalSince1970: 1_000_000)
+    func advance(minutes: Double) { now += minutes * 60 }
+}
+
+@MainActor @Test func quietMeetingStopsItself() async throws {
+    let clock = Clock()
+    let (c, _, _, _, _, dir) = make(clock: clock)
+    await c.start(title: "a")
+    clock.advance(minutes: 14)
+    await c.checkAutoStop()
+    #expect(c.isRecording)
+    clock.advance(minutes: 1)
+    await c.checkAutoStop()
+    #expect(c.state == .idle)
+    let s = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(s.contains("status: final"))
+    #expect(s.contains("stopped: \"no speech for 15 min\""))
+}
+
+@MainActor @Test func speechKeepsRecordingGoing() async throws {
+    let clock = Clock()
+    let (c, _, _, meT, _, _) = make(clock: clock)
+    await c.start(title: "a")
+    clock.advance(minutes: 10)
+    await meT.emit(Segment(track: .me, start: 600, text: "still here", isFinal: false))
+    try await until { c.pending.contains { $0.text == "still here" } || c.lines.contains { $0.text == "still here" } }
+    clock.advance(minutes: 10)
+    await c.checkAutoStop()
+    #expect(c.isRecording)
+    await c.stop()
+}
+
+@MainActor @Test func longMeetingStopsAtLimit() async throws {
+    let clock = Clock()
+    let (c, _, _, meT, _, dir) = make(clock: clock)
+    await c.start(title: "a")
+    for m in stride(from: 10.0, through: 240, by: 10) {
+        clock.advance(minutes: 10)
+        let text = "talk \(Int(m))"
+        await meT.emit(Segment(track: .me, start: m * 60, text: text, isFinal: false))
+        try await until { c.pending.contains { $0.text == text } || c.lines.contains { $0.text == text } }
+        if m < 240 { await c.checkAutoStop(); #expect(c.isRecording) }
+    }
+    await c.checkAutoStop()
+    #expect(c.state == .idle)
+    let s = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
+    #expect(s.contains("stopped: \"reached the 4 h limit\""))
+}
+
+/// Waits, up to 2 s, for the controller to have seen something.
+@MainActor private func until(_ done: () -> Bool) async throws {
+    for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+    #expect(done())
 }

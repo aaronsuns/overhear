@@ -37,6 +37,7 @@ public final class MeetingController: ObservableObject {
     private var pumps: [Task<Void, Never>] = []
     private var listeners: [Task<Void, Never>] = []
     private var ticker: Task<Void, Never>?
+    private var lastSpeech: Date?
 
     public init(
         settings: Settings,
@@ -116,8 +117,10 @@ public final class MeetingController: ObservableObject {
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     self?.tick()
+                    await self?.checkAutoStop()
                 }
             }
+            lastSpeech = captureStart
             state = .recording(since: start, fileURL: url)
         } catch {
             self.error = "Could not start recording: \(error)"
@@ -148,7 +151,20 @@ public final class MeetingController: ObservableObject {
         state = .idle
     }
 
+    /// Stops the recording if a limit in the settings has been reached.
+    func checkAutoStop() async {
+        guard case .recording = state, let start = info?.start else { return }
+        let t = now()
+        guard let why = AutoStop.reason(
+            elapsed: t.timeIntervalSince(start), sinceSpeech: t.timeIntervalSince(lastSpeech ?? start),
+            quietMinutes: settings.stopAfterQuietMinutes, maxMinutes: settings.maxRecordingMinutes)
+        else { return }
+        info?.stoppedBy = why
+        await stop()
+    }
+
     private func handle(_ seg: Segment) {
+        if !seg.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { lastSpeech = now() }
         _ = transcript.add(seg)
         pending = transcript.pending
         tick()
@@ -186,6 +202,7 @@ public final class MeetingController: ObservableObject {
         pumps = []
         listeners = []
         ticker = nil
+        lastSpeech = nil
     }
 
     /// Moves one source's audio, off the main thread, to its track file and its transcriber.
