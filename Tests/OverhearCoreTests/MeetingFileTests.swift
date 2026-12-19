@@ -157,3 +157,9 @@ private func writtenFile(status: MeetingInfo.Status = .processing) throws -> URL
     #expect(throws: (any Error).self) { try MeetingFile.rewrite(url: u, lines: [], set: ["status": "final"]) }
     #expect(!FileManager.default.fileExists(atPath: u.path))
 }
+
+@Test func emptyFrontMatterDoesNotCrash() throws {
+    let u = tmpDir().appendingPathComponent("notes.md")
+    try "---\n---\nsome notes\n".write(to: u, atomically: true, encoding: .utf8)
+    #expect(MeetingFile.status(of: u) == nil)
+}

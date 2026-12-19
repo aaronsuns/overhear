@@ -120,11 +120,14 @@ public enum MeetingFile {
 
     /// Front-matter fields (without the "---" lines) and the body after them.
     private static func split(_ text: String) -> (String, String)? {
-        guard text.hasPrefix("---\n"),
-              let r = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex)
-        else { return nil }
-        let header = String(text[text.index(text.startIndex, offsetBy: 4)..<r.lowerBound])
-        return (header, String(text[r.upperBound...]))
+        guard text.hasPrefix("---\n") else { return nil }
+        let afterOpening = text.index(text.startIndex, offsetBy: 4)
+        // Empty front matter ("---\n---\n"), as editors leave it when every property is removed.
+        if text[afterOpening...].hasPrefix("---\n") {
+            return ("", String(text[text.index(afterOpening, offsetBy: 4)...]))
+        }
+        guard let r = text.range(of: "\n---\n", range: afterOpening..<text.endIndex) else { return nil }
+        return (String(text[afterOpening..<r.lowerBound]), String(text[r.upperBound...]))
     }
 
     static func frontMatter(_ i: MeetingInfo) -> String {

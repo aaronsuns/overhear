@@ -39,13 +39,18 @@ public enum FinalTranscript {
     /// Joins sub-word tokens into words: a token starting with "▁" or a space starts a new word.
     public static func words(fromTokens tokens: [(token: String, start: TimeInterval, end: TimeInterval)]) -> [TimedWord] {
         var out: [TimedWord] = []
+        var boundary = true   // the next piece starts a word
         for t in tokens {
             let piece = t.token.replacingOccurrences(of: "▁", with: "").trimmingCharacters(in: .whitespaces)
-            if t.token.hasPrefix("▁") || t.token.hasPrefix(" ") || out.isEmpty {
-                if !piece.isEmpty { out.append(TimedWord(start: t.start, end: t.end, text: piece)) }
+            if t.token.hasPrefix("▁") || t.token.hasPrefix(" ") { boundary = true }
+            // A token that is only a word boundary (Parakeet spells " 2023" as " ", "2", "0"…).
+            guard !piece.isEmpty else { continue }
+            if boundary || out.isEmpty {
+                out.append(TimedWord(start: t.start, end: t.end, text: piece))
             } else if let last = out.popLast() {
                 out.append(TimedWord(start: last.start, end: t.end, text: last.text + piece))
             }
+            boundary = false
         }
         return out
     }
@@ -87,10 +92,22 @@ public enum FinalTranscript {
     /// My words with the others' speech heard on my mic taken out, as the stretches between.
     private static func withoutEcho(_ me: [TimedWord], others: [TimedWord]) -> [[TimedWord]] {
         func norm(_ s: String) -> String { String(s.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains)) }
-        let heard = others.map { (norm($0.text), $0.start) }
-        let matched = me.map { w in
+        // Sorted by time, so each of my words looks only at the others' words near it.
+        let heard = others.map { (start: $0.start, text: norm($0.text)) }.sorted { $0.start < $1.start }
+        let matched = me.map { w -> Bool in
             let t = norm(w.text)
-            return !t.isEmpty && heard.contains { $0.0 == t && abs($0.1 - w.start) <= echoDelay }
+            guard !t.isEmpty else { return false }
+            var lo = 0, hi = heard.count   // first word at or after w.start - echoDelay
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if heard[mid].start < w.start - echoDelay { lo = mid + 1 } else { hi = mid }
+            }
+            var i = lo
+            while i < heard.count, heard[i].start <= w.start + echoDelay {
+                if heard[i].text == t { return true }
+                i += 1
+            }
+            return false
         }
         var groups: [[TimedWord]] = [[]]
         var i = 0

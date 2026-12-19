@@ -125,3 +125,21 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
         turns: [turn(1, 1.5, "A")], myName: "Aaron")
     #expect(r.lines.first { $0.speaker == "Aaron" }?.text == "yes the plan")
 }
+
+@Test func standaloneSpaceTokenStartsNextWord() {
+    // Parakeet spells " 2023" as " ", "2", "0", "2", "3".
+    let tokens: [(token: String, start: TimeInterval, end: TimeInterval)] =
+        [(" in", 0, 0.1), (" ", 0.1, 0.1), ("2", 0.1, 0.2), ("0", 0.2, 0.3), ("2", 0.3, 0.4), ("3", 0.4, 0.5),
+         (" paid", 0.6, 0.7), ("▁", 0.7, 0.7), ("5", 0.7, 0.8), ("0", 0.8, 0.9)]
+    #expect(FinalTranscript.words(fromTokens: tokens).map(\.text) == ["in", "2023", "paid", "50"])
+}
+
+@Test func echoMatchingIsFastOnLongMeetings() {
+    // Four hours, a word every half second on each side: must not compare every pair.
+    let n = 28_800
+    let me = (0..<n).map { w(Double($0) / 2, "m\($0 % 50)") }
+    let others = (0..<n).map { w(Double($0) / 2 + 0.25, "o\($0 % 50)") }
+    let t0 = Date()
+    _ = FinalTranscript.build(me: me, others: others, turns: [], myName: "Me")
+    #expect(Date().timeIntervalSince(t0) < 5)
+}
