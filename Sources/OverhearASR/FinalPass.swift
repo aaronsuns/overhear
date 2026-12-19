@@ -39,18 +39,21 @@ public actor FinalPass {
         try await load()
         let meWords = try await words(me)
         let otherWords = try await words(others)
-        let turns = (others != nil && !otherWords.isEmpty) ? try await diarize(others!) : []
+        let turns = (others != nil && !otherWords.isEmpty) ? try await diarize(others!).turns : []
         return FinalTranscript.build(me: meWords, others: otherWords, turns: turns, myName: myName)
     }
 
-    /// Who spoke when on one track, with the diarizer's own speaker ids.
-    public func diarize(_ url: URL) async throws -> [SpeakerTurn] {
+    /// Who spoke when on one track, with the diarizer's own speaker ids, and each voice's
+    /// embedding (256 numbers, not normalised) under the same id.
+    public func diarize(_ url: URL) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
         // Not Sendable, so it lives only for this call (which also frees it between meetings).
         let d = OfflineDiarizerManager(config: diarizerConfig)
         try await d.prepareModels(directory: ModelStore.diarizerFolder)
-        return try await d.process(url).segments.map {
+        let r = try await d.process(url)
+        let turns = r.segments.map {
             SpeakerTurn(start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds), speaker: $0.speakerId)
         }
+        return (turns, r.speakerDatabase ?? [:])
     }
 
     private func words(_ url: URL?) async throws -> [TimedWord] {

@@ -52,7 +52,7 @@ if args.count >= 4, args[1] == "final" {
     print("load: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
     if args.contains("--turns"), let o = file(args[3]) {
         t0 = Date()
-        let turns = try await pass.diarize(o)
+        let turns = try await pass.diarize(o).turns
         print("diarize: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(Set(turns.map(\.speaker)).count) voices")
         for t in turns { print(String(format: "  %7.1f–%7.1f  %@", t.start, t.end, t.speaker)) }
     }
@@ -60,6 +60,30 @@ if args.count >= 4, args[1] == "final" {
     let r = try await pass.run(me: file(args[2]), others: file(args[3]), myName: opt("--name") ?? "Me")
     print("final pass: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, speakers: \(r.speakers)")
     for l in r.lines { print(l.rendered()) }
+    exit(0)
+}
+// overhear-probe voices <file> <file>...: each file's voices and how far apart every two are
+// (cosine distance: 0 = same direction, 1 = unrelated).
+if args.count >= 3, args[1] == "voices" {
+    let pass = FinalPass()
+    var all: [(String, [Float])] = []
+    for a in args.dropFirst(2) {
+        let r = try await pass.diarize(URL(fileURLWithPath: a))
+        let name = URL(fileURLWithPath: a).deletingPathExtension().lastPathComponent
+        for id in r.voices.keys.sorted() {
+            let secs = r.turns.filter { $0.speaker == id }.reduce(0) { $0 + $1.end - $1.start }
+            print(String(format: "%@/%@: %.1f s", name, id, secs))
+            all.append(("\(name)/\(id)", r.voices[id]!))
+        }
+    }
+    func dist(_ a: [Float], _ b: [Float]) -> Float {
+        var d: Float = 0, na: Float = 0, nb: Float = 0
+        for i in a.indices { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
+        return 1 - d / (na.squareRoot() * nb.squareRoot())
+    }
+    for i in all.indices { for j in all.indices where j > i {
+        print(String(format: "%.3f  %@  %@", dist(all[i].1, all[j].1), all[i].0, all[j].0))
+    } }
     exit(0)
 }
 guard args.count >= 3, args[1] == "record", let seconds = Double(args[2]) else {
