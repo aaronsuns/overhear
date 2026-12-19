@@ -90,3 +90,17 @@ private func info(_ title: String = "Weekly sync") -> MeetingInfo {
     _ = try MarkdownWriter(url: u, info: info(#"Say "hi": now"#))
     #expect(try String(contentsOf: u, encoding: .utf8).contains(#"title: "Say \"hi\": now""#))
 }
+
+@Test func linesAreSeparatedByBlankLines() throws {
+    // Markdown joins lines without a blank line between them into one paragraph.
+    let u = tmpDir().appendingPathComponent("blank.md")
+    let w = try MarkdownWriter(url: u, info: info())
+    try w.append([TranscriptLine(start: 2, speaker: "Me", text: "first")])
+    try w.append([TranscriptLine(start: 4, speaker: "Others", text: "second")])
+    #expect(try String(contentsOf: u, encoding: .utf8).contains("[00:00:02] Me: first\n\n[00:00:04] Others: second\n"))
+    var done = info(); done.status = .final
+    try w.finish(info: done, lines: [TranscriptLine(start: 4, speaker: "Others", text: "second"),
+                                     TranscriptLine(start: 2, speaker: "Me", text: "first")])
+    let s = try String(contentsOf: u, encoding: .utf8)
+    #expect(s.hasSuffix("---\n\n[00:00:02] Me: first\n\n[00:00:04] Others: second\n"))
+}

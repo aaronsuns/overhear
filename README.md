@@ -14,8 +14,24 @@ hand to an AI later.
 
 ## Status
 
-Early. Recording is started and stopped by hand from the menu bar. Telling the other speakers
-apart, naming them, and starting by itself when a meeting begins are planned.
+Early. Recording starts and stops by itself with your meetings. Telling the other speakers
+apart and naming them are planned.
+
+## Automatic recording
+
+- Recording starts when a meeting app has had its microphone on for 3 seconds, and stops
+  20 seconds after both its microphone and its sound are off. Muting doesn't end it: the
+  meeting's sound keeps it going.
+- A ringtone, a notification sound or a video never starts a recording.
+- A notification says when recording starts, with **Don't record this one**, which deletes
+  that meeting's transcript and audio. The menu has the same button.
+- Stopping a recording by hand lasts until that meeting ends. A recording you start by hand is
+  never stopped by the meeting ending.
+- Two calls less than 20 seconds apart become one recording.
+- With **Name meetings after the calendar event** on (Settings, asks for calendar access), the
+  file is named after the event in progress, from the calendars in the Mac's Calendar app.
+  Other meetings are called "Meeting".
+- Turn it all off with **Record meetings automatically** in Settings.
 
 ## Before you use it
 
@@ -56,6 +72,7 @@ folder, which may be a git repository.
 - macOS 14.4 or later, Apple silicon. An M1 with 8 GB is the minimum.
 - About 1.5 GB of disk for the speech model, downloaded on first use.
 - Permissions, asked for on first use: **Microphone** and **System Audio Recording**.
+  Optional: **Notifications** and **Calendars**.
 
 ## Build and run
 
@@ -69,7 +86,8 @@ OVERHEAR_MODEL_TESTS=1 scripts/test.sh   # also runs the real models (downloads 
 ```
 
 `overhear-probe` (`swift run overhear-probe`) is a command-line helper for debugging capture:
-`record <seconds>` shows levels and sample rates per second, `transcribe <file>` runs the live
+`activity <seconds>` shows the meeting apps' microphone and sound state and when a meeting
+would start and end, `record <seconds>` shows levels and sample rates per second, `transcribe <file>` runs the live
 model over a recording, `compress <in.caf> <out.m4a>` compresses a raw track.
 
 ## Settings
@@ -88,6 +106,8 @@ most can be changed in the Settings window.
 | `audioFolder` | `~/Library/Application Support/overhear/recordings` | Where kept audio goes |
 | `stopAfterQuietMinutes` | `15` | Stop when nobody has spoken this long; `0` never |
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
+| `autoRecord` | `true` | Start and stop recording with meetings |
+| `useCalendarTitles` | `false` | Name meetings after the calendar event in progress |
 
 ## How it works
 

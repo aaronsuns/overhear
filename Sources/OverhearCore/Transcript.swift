@@ -70,7 +70,11 @@ public struct Transcript: Sendable {
             return []
         }
         pendingByTrack[s.track] = nil
-        guard !s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        // Drop stray punctuation the model sometimes emits on its own or at a line's start.
+        let text = String(s.text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars
+            .drop { Self.leading.contains($0) || CharacterSet.whitespaces.contains($0) })
+        guard text.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains) else { return [] }
+        let s = Segment(track: s.track, start: s.start, text: text, isFinal: true)
         switch s.track {
         case .others:
             recentOthers.append((s, arrival))
@@ -81,6 +85,8 @@ public struct Transcript: Sendable {
         }
         return []
     }
+
+    private static let leading = CharacterSet(charactersIn: ",.;:")
 
     /// Emits held segments whose echo window has passed at meeting time `now`, in time order.
     public mutating func flush(now: TimeInterval) -> [TranscriptLine] {

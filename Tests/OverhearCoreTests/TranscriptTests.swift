@@ -109,3 +109,16 @@ private func seg(_ track: Track, _ start: Double, _ text: String, final: Bool = 
     for now in stride(from: 8.0, through: 30, by: 0.5) { out += t.flush(now: now) }
     #expect(out.map(\.speaker) == ["Others"])
 }
+
+@Test func punctuationOnlyLinesAreDropped() {
+    var t = Transcript(myName: "Me")
+    _ = t.add(seg(.me, 1, "."))
+    _ = t.add(seg(.others, 2, " , "))
+    #expect(t.flush(now: 100).isEmpty)
+}
+
+@Test func leadingPunctuationIsTrimmed() {
+    var t = Transcript(myName: "Me")
+    _ = t.add(seg(.me, 1, ", hello testing, testing."))
+    #expect(t.flush(now: 100).map(\.text) == ["hello testing, testing."])
+}

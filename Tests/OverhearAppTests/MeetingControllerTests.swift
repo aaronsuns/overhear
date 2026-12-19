@@ -327,6 +327,6 @@ final class Clock: @unchecked Sendable {
     #expect(c.lines.map(\.start) == [24, 30, 48])
     await c.stop()
     let body = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).components(separatedBy: "---\n").last!
-    #expect(body.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").map { String($0.prefix(10)) }
+    #expect(body.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").filter { !$0.isEmpty }.map { String($0.prefix(10)) }
             == ["[00:00:24]", "[00:00:30]", "[00:00:48]"])
 }

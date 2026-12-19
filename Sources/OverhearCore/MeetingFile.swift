@@ -109,7 +109,8 @@ public final class MarkdownWriter: @unchecked Sendable {
 
     public func append(_ lines: [TranscriptLine]) throws {
         guard !lines.isEmpty, let h = handle else { return }
-        try h.write(contentsOf: Data(lines.map { $0.rendered() + "\n" }.joined().utf8))
+        // A blank line after each: Markdown joins adjacent lines into one paragraph.
+        try h.write(contentsOf: Data(lines.map { $0.rendered() + "\n\n" }.joined().utf8))
         try h.synchronize()
     }
 
@@ -120,7 +121,7 @@ public final class MarkdownWriter: @unchecked Sendable {
         try? handle?.close()
         handle = nil
         let sorted = lines.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
-        let body = "\n" + sorted.map { $0.element.rendered() + "\n" }.joined()
+        let body = sorted.isEmpty ? "" : "\n" + sorted.map { $0.element.rendered() }.joined(separator: "\n\n") + "\n"
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
         try Data((MeetingFile.frontMatter(info) + body).utf8).write(to: tmp, options: .atomic)
