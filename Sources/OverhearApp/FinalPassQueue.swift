@@ -8,7 +8,7 @@ import OverhearCore
 @MainActor
 public final class FinalPassQueue: ObservableObject {
     public typealias Process = @Sendable (_ me: URL?, _ others: URL?, _ myName: String) async throws
-        -> (lines: [TranscriptLine], speakers: [String])
+        -> FinalResult
 
     /// The transcript being processed, if any. While a meeting is recorded the pass waits,
     /// and one already running is stopped and run again afterwards.
@@ -18,15 +18,17 @@ public final class FinalPassQueue: ObservableObject {
     private let isRecording: @MainActor () -> Bool
     private let process: Process
     private let pollSeconds: Double
+    private let voicesFolder: URL
     private var queue: [URL] = []
     private var worker: Task<Void, Never>?
 
     public init(settings: @escaping @MainActor () -> Settings, isRecording: @escaping @MainActor () -> Bool,
-                process: @escaping Process, pollSeconds: Double = 5) {
+                process: @escaping Process, voicesFolder: URL = VoiceLibrary.meetingsFolder, pollSeconds: Double = 5) {
         self.settings = settings
         self.isRecording = isRecording
         self.process = process
         self.pollSeconds = pollSeconds
+        self.voicesFolder = voicesFolder
     }
 
     public func enqueue(_ transcript: URL) {
@@ -118,6 +120,8 @@ public final class FinalPassQueue: ObservableObject {
                 "speakers": MeetingFile.yamlList(r.speakers),
                 "model": MeetingFile.yamlString(FinalPass.modelName),
             ]) { $1 }, remove: [Self.attemptField])
+            // Kept so the speakers can be named afterwards.
+            if !r.voices.isEmpty { try? MeetingVoices.save(r.voices, to: MeetingVoices.url(for: url, in: voicesFolder)) }
         case .failure where job.isCancelled:
             // A meeting started: try again once it is over.
             try? MeetingFile.rewrite(url: url, lines: nil, set: [:], remove: [Self.attemptField])

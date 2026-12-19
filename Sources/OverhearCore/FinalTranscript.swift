@@ -13,6 +13,20 @@ public struct TimedWord: Equatable, Sendable {
     }
 }
 
+/// What the after-the-meeting pass produced: the lines, the speakers in order, and each
+/// others-track voice's embedding under its label ("Speaker 1" or a recognised name).
+public struct FinalResult: Sendable, Equatable {
+    public let lines: [TranscriptLine]
+    public let speakers: [String]
+    public let voices: [String: [Float]]
+
+    public init(lines: [TranscriptLine], speakers: [String], voices: [String: [Float]] = [:]) {
+        self.lines = lines
+        self.speakers = speakers
+        self.voices = voices
+    }
+}
+
 /// A stretch of the others track where the diarizer heard one voice. `speaker` is its own id.
 public struct SpeakerTurn: Equatable, Sendable {
     public let start: TimeInterval

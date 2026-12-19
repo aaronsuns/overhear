@@ -34,14 +34,19 @@ public actor FinalPass {
         asr = nil
     }
 
-    /// Either track may be missing (nil or no file); a missing track adds no lines.
-    public func run(me: URL?, others: URL?, myName: String) async throws -> (lines: [TranscriptLine], speakers: [String]) {
+    /// Either track may be missing (nil or no file); a missing track adds no lines. Voices the
+    /// library knows are labelled by name.
+    public func run(me: URL?, others: URL?, myName: String, library: VoiceLibrary = VoiceLibrary()) async throws
+        -> FinalResult
+    {
         try await load()
         let meWords = try await words(me)
         let otherWords = try await words(others)
-        let turns = (others != nil && !otherWords.isEmpty) ? try await diarize(others!).turns : []
-        let r = FinalTranscript.build(me: meWords, others: otherWords, turns: turns, myName: myName)
-        return (r.lines, r.speakers)
+        var d: (turns: [SpeakerTurn], voices: [String: [Float]]) = ([], [:])
+        if let others, !otherWords.isEmpty { d = try await diarize(others) }
+        let r = FinalTranscript.build(me: meWords, others: otherWords, turns: d.turns, myName: myName,
+                                      known: library.match(d.voices))
+        return FinalResult(lines: r.lines, speakers: r.speakers, voices: r.voiceIDs.compactMapValues { d.voices[$0] })
     }
 
     /// Who spoke when on one track, with the diarizer's own speaker ids, and each voice's

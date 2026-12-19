@@ -49,7 +49,7 @@ public final class AppModel: ObservableObject {
                 let work = Task.detached(priority: .background) {
                     // The models are freed after each meeting: they are not needed until the next.
                     do {
-                        let r = try await pass.run(me: me, others: others, myName: name)
+                        let r = try await pass.run(me: me, others: others, myName: name, library: VoiceLibrary.load())
                         await pass.unload()
                         return r
                     } catch {

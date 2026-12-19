@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import OverhearASR
 import OverhearAudio
+import OverhearCore
 
 // Manual check of audio capture: records the meeting app (or all system audio) and the
 // microphone to two CAF files and prints each track's peak level per second.
@@ -41,7 +42,7 @@ if args.count == 3, args[1] == "transcribe" {
     await printer.value
     exit(0)
 }
-// overhear-probe final <me-file|-> <others-file|-> [--name N] [--threshold T] [--turns]:
+// overhear-probe final <me-file|-> <others-file|-> [--name N] [--threshold T] [--turns] [--library voices.json]:
 // the after-the-meeting pass on saved recordings, with how long each stage took.
 if args.count >= 4, args[1] == "final" {
     func file(_ a: String) -> URL? { a == "-" ? nil : URL(fileURLWithPath: a) }
@@ -57,7 +58,8 @@ if args.count >= 4, args[1] == "final" {
         for t in turns { print(String(format: "  %7.1f–%7.1f  %@", t.start, t.end, t.speaker)) }
     }
     t0 = Date()
-    let r = try await pass.run(me: file(args[2]), others: file(args[3]), myName: opt("--name") ?? "Me")
+    let library = opt("--library").map { VoiceLibrary.load(from: URL(fileURLWithPath: $0)) } ?? VoiceLibrary()
+    let r = try await pass.run(me: file(args[2]), others: file(args[3]), myName: opt("--name") ?? "Me", library: library)
     print("final pass: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, speakers: \(r.speakers)")
     for l in r.lines { print(l.rendered()) }
     exit(0)

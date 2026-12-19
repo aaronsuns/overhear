@@ -34,6 +34,7 @@ private final class Calls: @unchecked Sendable {
 @MainActor
 private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainActor () -> Bool = { false },
                    calls: Calls = Calls(),
+                   voices: [String: [Float]] = [:],
                    result: @escaping @Sendable () throws -> ([TranscriptLine], [String]) = {
                        ([TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], ["Me", "Speaker 1"])
                    }) -> FinalPassQueue {
@@ -44,7 +45,12 @@ private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainAct
     s.myName = "Aaron"
     return FinalPassQueue(
         settings: { s }, isRecording: recording,
-        process: { me, others, _ in calls.add(me, others); let r = try result(); return (r.0, r.1) },
+        process: { me, others, _ in
+            calls.add(me, others)
+            let r = try result()
+            return FinalResult(lines: r.0, speakers: r.1, voices: voices)
+        },
+        voicesFolder: dir.appendingPathComponent("voices"),
         pollSeconds: 0.05)
 }
 
@@ -216,8 +222,8 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
         if slow.next() <= slow.slowRuns {
             while true { try await Task.sleep(nanoseconds: 10_000_000) }   // throws when cancelled
         }
-        return ([TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], ["Speaker 1"])
-    }, pollSeconds: 0.05)
+        return FinalResult(lines: [TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], speakers: ["Speaker 1"])
+    }, voicesFolder: dir.appendingPathComponent("voices"), pollSeconds: 0.05)
 }
 
 @MainActor @Test func meetingStartingStopsThePassAndItRunsAgainAfter() async throws {
@@ -266,4 +272,23 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     await next.idle()
     #expect(calls.count == 1)
     #expect(try text(md).contains("Speaker 1: final"))
+}
+
+@MainActor @Test func writesMeetingVoices() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = queue(dir, voices: ["Speaker 1": [1, 0], "Anna": [0, 1]])
+    q.enqueue(md)
+    await q.idle()
+    let saved = MeetingVoices.load(dir.appendingPathComponent("voices/2026-12-19-1000-sync.json"))
+    #expect(saved == ["Speaker 1": [1, 0], "Anna": [0, 1]])
+}
+
+@MainActor @Test func noVoicesNoMeetingVoicesFile() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = queue(dir)
+    q.enqueue(md)
+    await q.idle()
+    #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("voices/2026-12-19-1000-sync.json").path))
 }
