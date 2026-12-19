@@ -3,12 +3,14 @@ import SwiftUI
 public struct MenuView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var controller: MeetingController
+    @ObservedObject var finalPass: FinalPassQueue
     @Environment(\.openWindow) private var openWindow
     @State private var title = ""
 
     public init(model: AppModel) {
         self.model = model
         controller = model.controller
+        finalPass = model.finalPass
     }
 
     public var body: some View {
@@ -42,6 +44,13 @@ public struct MenuView: View {
                 }
             case .stopping:
                 Text("Finishing the transcript…").font(.headline)
+            }
+            if let f = finalPass.current {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding speakers in \(f.deletingPathExtension().lastPathComponent)…")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
             }
             if let p = controller.problem {
                 Label(p, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)

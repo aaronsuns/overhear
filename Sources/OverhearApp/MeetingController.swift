@@ -40,6 +40,9 @@ public final class MeetingController: ObservableObject {
     @Published public private(set) var lastStop: LastStop?
     /// The transcript file of the recording in progress or being finished.
     public private(set) var currentURL: URL?
+    /// Called with the transcript file when a kept recording has finished and waits for the
+    /// after-the-meeting pass (`speakersAfterMeeting`). Not called for discarded recordings.
+    public var onFinished: ((URL) -> Void)?
     private var stopReason: StopReason = .user
 
     public var settings: Settings
@@ -232,15 +235,19 @@ public final class MeetingController: ObservableObject {
         for l in listeners { await l.value }
         write(transcript.flushAll())
         pending = []
+        let handOver = settings.speakersAfterMeeting && !discarding
+        let url = currentURL
         if var i = info {
             i.end = now()
-            i.status = .final
+            i.status = handOver ? .processing : .final
             do { try writer?.finish(info: i, lines: lines) } catch { self.error = "Could not finish the transcript file: \(error)" }
         }
         let files = trackFiles.map(\.url)
-        let keep = settings.keepAudioDays > 0 && !discarding
+        // The after-the-meeting pass needs the audio; it deletes it afterwards if none is kept.
+        let keep = (settings.keepAudioDays > 0 || handOver) && !discarding
         await teardown(deleteAudio: !keep)
         if keep { await Self.compress(files) }
+        if handOver, let url { onFinished?(url) }
         AudioRetention.sweep(folder: settings.audioFolder, keepDays: settings.keepAudioDays)
         if let origin = startedBy {
             lastStop = LastStop(origin: origin, reason: stopReason, count: (lastStop?.count ?? 0) + 1)

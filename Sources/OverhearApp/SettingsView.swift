@@ -16,6 +16,9 @@ public struct SettingsView: View {
                     Spacer()
                     Button("Choose…", action: chooseFolder)
                 }
+                Toggle("Tell speakers apart after the meeting", isOn: $model.settings.speakersAfterMeeting)
+                Text("Transcribes the meeting again with a better model and labels the other voices Speaker 1, Speaker 2… Takes a minute or so after the meeting, on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Audio") {
                 Picker("Keep each meeting's audio for", selection: $model.settings.keepAudioDays) {

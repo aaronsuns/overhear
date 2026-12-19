@@ -78,9 +78,11 @@ private func tmpDir() -> URL {
 @MainActor
 func make(
     folder: URL = tmpDir(), keepAudioDays: Int = 0, systemWide: Bool = false,
-    me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil, clock: Clock? = nil
+    me: [Segment] = [], others: [Segment] = [], log: EventLog? = nil, clock: Clock? = nil,
+    speakersAfterMeeting: Bool = false
 ) -> (MeetingController, FakeSource, FakeSource, FakeTranscriber, FakeTranscriber, URL) {
     var s = Settings.default
+    s.speakersAfterMeeting = speakersAfterMeeting
     s.outputFolder = folder
     s.keepAudioDays = keepAudioDays
     s.audioFolder = folder.appendingPathComponent("recordings", isDirectory: true)
@@ -333,4 +335,40 @@ final class Clock: @unchecked Sendable {
     let body = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8).components(separatedBy: "---\n").last!
     #expect(body.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").filter { !$0.isEmpty }.map { String($0.prefix(10)) }
             == ["[00:00:24]", "[00:00:30]", "[00:00:48]"])
+}
+
+// MARK: - Handing over to the final pass
+
+@MainActor @Test func stopMarksProcessingAndCallsOnFinished() async throws {
+    let (c, meSrc, _, _, _, dir) = make(keepAudioDays: 0, speakersAfterMeeting: true)
+    var finished: [URL] = []
+    c.onFinished = { finished.append($0) }
+    await c.start(title: "Sync")
+    meSrc.sendSecond()
+    try await Task.sleep(nanoseconds: 200_000_000)
+    await c.stop()
+    let md = try #require(mdFiles(dir).first)
+    #expect(finished.map(\.lastPathComponent) == [md.lastPathComponent])
+    #expect(MeetingFile.status(of: md) == .processing)
+    // Audio stays for the final pass, which deletes it when no audio is kept.
+    #expect(!audioFiles(dir).isEmpty)
+}
+
+@MainActor @Test func withoutFinalPassStatusIsFinalAndNoHandOver() async throws {
+    let (c, _, _, _, _, dir) = make(speakersAfterMeeting: false)
+    var finished: [URL] = []
+    c.onFinished = { finished.append($0) }
+    await c.start(title: "Sync")
+    await c.stop()
+    #expect(finished.isEmpty)
+    #expect(MeetingFile.status(of: try #require(mdFiles(dir).first)) == .final)
+}
+
+@MainActor @Test func discardDoesNotCallOnFinished() async throws {
+    let (c, _, _, _, _, _) = make(speakersAfterMeeting: true)
+    var finished: [URL] = []
+    c.onFinished = { finished.append($0) }
+    await c.start(title: "Sync")
+    await c.discard()
+    #expect(finished.isEmpty)
 }

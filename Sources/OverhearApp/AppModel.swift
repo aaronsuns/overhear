@@ -19,6 +19,7 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var modelProgress: Double?
     public let controller: MeetingController
     public let autoRecorder: AutoRecorder
+    public let finalPass: FinalPassQueue
     private let loader: ModelLoader
     private let notifier = Notifier()
 
@@ -39,6 +40,27 @@ public final class AppModel: ObservableObject {
             makeTranscriber: { _ in NemotronTranscriber(engine: try await loader.load()) },
             version: Self.version)
         let c = controller
+        let pass = FinalPass()
+        finalPass = FinalPassQueue(
+            settings: { c.settings },
+            isRecording: { c.isRecording },
+            process: { me, others, name in
+                // Background priority: it must never slow down a meeting being recorded.
+                try await Task.detached(priority: .background) {
+                    // The models are freed after each meeting: they are not needed until the next.
+                    do {
+                        let r = try await pass.run(me: me, others: others, myName: name)
+                        await pass.unload()
+                        return r
+                    } catch {
+                        await pass.unload()
+                        throw error
+                    }
+                }.value
+            })
+        let queue = finalPass
+        controller.onFinished = { url in queue.enqueue(url) }
+        queue.resumeUnfinished(in: s.outputFolder)
         autoRecorder = AutoRecorder(
             controller: c,
             settings: { c.settings },
