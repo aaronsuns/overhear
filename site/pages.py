@@ -201,7 +201,7 @@ guide("install-overhear-mac", "Install overhear",
     "<p>Or in Terminal: <code>xattr -dr com.apple.quarantine /Applications/overhear.app</code>, then open it normally. Do this only for a build you trust.</p>"),
    ("First launch",
     "<p>overhear appears in the menu bar and asks for the <strong>microphone</strong>, <strong>system audio recording</strong> and, optionally, <strong>notifications</strong> and <strong>calendars</strong>. The speech models download the first time it records.</p>"
-    + shot("menu", "overhear's menu while a meeting is recorded", 300, 290)),
+    + shot("menu", "overhear's menu", 300, 337)),
    ("Build it yourself",
     "<p>Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools). An app you build on your own Mac opens without the warning.</p>"
     "<pre><code>git clone " + REPO + ".git\ncd overhear\nscripts/make-signing-identity.sh   # optional, keeps permissions across rebuilds\nscripts/build-app.sh\nopen dist/overhear.app</code></pre>"),

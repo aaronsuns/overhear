@@ -106,7 +106,7 @@
 <h2>Download it</h2>
 <ol><li>Download <code>overhear-0.1.0.dmg</code> from the <a href="https://github.com/aaronsuns/overhear/releases/latest">latest release</a>, open it and drag overhear into Applications.</li><li>Double-click overhear in Applications. macOS says it could not verify the app; click <strong>Done</strong>.</li><li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to "overhear was blocked", click <strong>Open Anyway</strong> and confirm with your password. You do this once.</li></ol><p>Or in Terminal: <code>xattr -dr com.apple.quarantine /Applications/overhear.app</code>, then open it normally. Do this only for a build you trust.</p>
 <h2>First launch</h2>
-<p>overhear appears in the menu bar and asks for the <strong>microphone</strong>, <strong>system audio recording</strong> and, optionally, <strong>notifications</strong> and <strong>calendars</strong>. The speech models download the first time it records.</p><p><img class="shot" src="/img/menu.png" alt="overhear&#x27;s menu while a meeting is recorded" width="300" height="290" loading="lazy"></p>
+<p>overhear appears in the menu bar and asks for the <strong>microphone</strong>, <strong>system audio recording</strong> and, optionally, <strong>notifications</strong> and <strong>calendars</strong>. The speech models download the first time it records.</p><p><img class="shot" src="/img/menu.png" alt="overhear&#x27;s menu" width="300" height="337" loading="lazy"></p>
 <h2>Build it yourself</h2>
 <p>Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools). An app you build on your own Mac opens without the warning.</p><pre><code>git clone https://github.com/aaronsuns/overhear.git
 cd overhear

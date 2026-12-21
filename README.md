@@ -22,7 +22,7 @@ Website and guides: [overhear.zexa.se](https://overhear.zexa.se).
 <p align="center"><img src="docs/images/live-transcript.png" width="760" alt="The live transcript window, with each speaker's lines under their name"></p>
 
 <p align="center">
-  <img src="docs/images/menu.png" width="300" alt="The menu while a meeting is recorded">
+  <img src="docs/images/menu.png" width="300" alt="The overhear menu">
 </p>
 
 Name a voice once, and overhear recognises it in later meetings, while the meeting runs as well
