@@ -23,7 +23,7 @@
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>overhear records the meeting app's audio to transcribe the other participants. Audio stays on this Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>overhear names each meeting's transcript after the calendar event in progress. Nothing is sent anywhere.</string>
+	<string>overhear names each meeting's transcript after the calendar event in progress and lists who was invited, to name the speakers. Nothing is sent anywhere.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>

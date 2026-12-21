@@ -61,6 +61,9 @@ public enum CalendarTitle {
             .max { $0.start < $1.start }
     }
 
+    /// macOS hasn't asked the user about calendar access yet.
+    public static var accessUndecided: Bool { EKEventStore.authorizationStatus(for: .event) == .notDetermined }
+
     /// Asks for calendar access (shows the system prompt the first time). True when granted.
     public static func requestAccess() async -> Bool {
         (try? await EKEventStore().requestFullAccessToEvents()) ?? false

@@ -84,6 +84,13 @@ public final class AppModel: ObservableObject {
         let auto = autoRecorder
         notifier.onSkip = { file in await auto.skip(recording: file) }
         autoRecorder.start()
+        // The calendar setting can be on without macOS having asked (set in the file, or access
+        // reset): ask now, as turning it on in Settings does.
+        if settings.useCalendarTitles, CalendarTitle.accessUndecided {
+            Task { [weak self] in
+                if await !CalendarTitle.requestAccess() { self?.settings.useCalendarTitles = false }
+            }
+        }
         // Old audio is cleared at launch as well as after each meeting.
         let folder = s.audioFolder, days = s.keepAudioDays, output = s.outputFolder
         Task.detached(priority: .background) {
