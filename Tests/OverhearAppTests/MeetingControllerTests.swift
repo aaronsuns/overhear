@@ -228,7 +228,7 @@ final class Clock: @unchecked Sendable {
     let clock = Clock()
     let (c, _, _, _, _, dir) = make(clock: clock)
     await c.start(title: "a")
-    clock.advance(minutes: 14)
+    clock.advance(minutes: 2)
     await c.checkAutoStop()
     #expect(c.isRecording)
     clock.advance(minutes: 1)
@@ -236,17 +236,17 @@ final class Clock: @unchecked Sendable {
     #expect(c.state == .idle)
     let s = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
     #expect(s.contains("status: final"))
-    #expect(s.contains("stopped: \"no speech for 15 min\""))
+    #expect(s.contains("stopped: \"no speech for 3 min\""))
 }
 
 @MainActor @Test func speechKeepsRecordingGoing() async throws {
     let clock = Clock()
     let (c, _, _, meT, _, _) = make(clock: clock)
     await c.start(title: "a")
-    clock.advance(minutes: 10)
-    await meT.emit(Segment(track: .me, start: 600, text: "still here", isFinal: false))
+    clock.advance(minutes: 2)
+    await meT.emit(Segment(track: .me, start: 120, text: "still here", isFinal: false))
     try await until { c.pending.contains { $0.text == "still here" } || c.lines.contains { $0.text == "still here" } }
-    clock.advance(minutes: 10)
+    clock.advance(minutes: 2)
     await c.checkAutoStop()
     #expect(c.isRecording)
     await c.stop()

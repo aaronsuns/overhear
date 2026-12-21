@@ -72,13 +72,15 @@ public struct SettingsView: View {
             }
             Section("Stop by itself") {
                 Picker("When nobody has spoken for", selection: $model.settings.stopAfterQuietMinutes) {
-                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
+                    ForEach([3, 5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
                     Text("Never").tag(0)
                 }
                 Picker("When the recording reaches", selection: $model.settings.maxRecordingMinutes) {
                     ForEach([60, 120, 180, 240, 480], id: \.self) { Text("\($0 / 60) h").tag($0) }
                     Text("No limit").tag(0)
                 }
+                Text("Nobody speaking stops only recordings you started yourself; a meeting recorded automatically stops when its call ends.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("You") {
                 TextField("Your name in transcripts", text: $model.settings.myName)
@@ -103,6 +105,8 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
+        // Tall enough to show most settings at once; macOS keeps it within the screen.
+        .frame(minHeight: 420, idealHeight: 1100)
         .onAppear { appsText = model.settings.meetingAppBundleIDs.joined(separator: "\n") }
     }
 

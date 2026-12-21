@@ -108,11 +108,17 @@ folder, which may be a git repository.
 Needs the Swift 6 toolchain (Xcode or the Command Line Tools).
 
 ```
-scripts/build-app.sh            # builds and signs dist/overhear.app (ad hoc)
+scripts/make-signing-identity.sh   # once: a local signing certificate (asks for your password)
+scripts/build-app.sh            # builds and signs dist/overhear.app
 open dist/overhear.app
 scripts/test.sh                 # unit tests
 OVERHEAR_MODEL_TESTS=1 scripts/test.sh   # also runs the real models (downloads them)
 ```
+
+overhear asks for the microphone, system audio, notifications and (with calendar titles on)
+the calendar when it launches, so no dialog interrupts a meeting. macOS remembers those answers
+per signing identity: with the local certificate a rebuilt app keeps them; without it the build
+is signed ad hoc and macOS asks again after every build.
 
 `overhear-probe` (`swift run overhear-probe`) is a command-line helper for debugging capture:
 `activity <seconds>` shows the meeting apps' microphone and sound state and when a meeting
@@ -133,7 +139,7 @@ most can be changed in the Settings window.
 | `asrModel` | `nemotron-unified-0.6b` | Live speech model |
 | `keepAudioDays` | `30` | Days to keep each meeting's audio; `0` keeps none |
 | `audioFolder` | `~/Library/Application Support/overhear/recordings` | Where kept audio goes |
-| `stopAfterQuietMinutes` | `15` | Stop when nobody has spoken this long; `0` never |
+| `stopAfterQuietMinutes` | `3` | Stop when nobody has spoken this long; `0` never |
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
 | `autoRecord` | `true` | Start and stop recording with meetings |
 | `useCalendarTitles` | `false` | Use the calendar event: title, attendees, full names |

@@ -34,7 +34,7 @@ public struct Settings: Codable, Equatable, Sendable {
         asrModel: String,
         keepAudioDays: Int = 30,
         audioFolder: URL = Settings.defaultAudioFolder,
-        stopAfterQuietMinutes: Int = 15,
+        stopAfterQuietMinutes: Int = 3,
         maxRecordingMinutes: Int = 240,
         autoRecord: Bool = true,
         useCalendarTitles: Bool = false,

@@ -21,10 +21,10 @@ import Testing
 }
 
 @Test func autoStopSettingsDefaultsAndOldFiles() throws {
-    #expect(Settings.default.stopAfterQuietMinutes == 15)
+    #expect(Settings.default.stopAfterQuietMinutes == 3)
     #expect(Settings.default.maxRecordingMinutes == 240)
     let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"myName":"A"}"#.utf8))
-    #expect(old.stopAfterQuietMinutes == 15 && old.maxRecordingMinutes == 240)
+    #expect(old.stopAfterQuietMinutes == 3 && old.maxRecordingMinutes == 240)
 }
 
 @Test func frontMatterNamesAutomaticStop() {

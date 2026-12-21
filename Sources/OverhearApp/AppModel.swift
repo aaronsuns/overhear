@@ -19,6 +19,8 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var modelProgress: Double?
     /// The voices the user has named.
     @Published public private(set) var voiceLibrary = VoiceLibrary.load()
+    /// macOS refused the microphone; the menu says so. Checked again each time the menu opens.
+    @Published public var microphoneDenied = false
     public let controller: MeetingController
     public let autoRecorder: AutoRecorder
     public let finalPass: FinalPassQueue
@@ -84,11 +86,16 @@ public final class AppModel: ObservableObject {
         let auto = autoRecorder
         notifier.onSkip = { file in await auto.skip(recording: file) }
         autoRecorder.start()
-        // The calendar setting can be on without macOS having asked (set in the file, or access
-        // reset): ask now, as turning it on in Settings does.
-        if settings.useCalendarTitles, CalendarTitle.accessUndecided {
+        // Permissions are asked for now, not when the first meeting starts. The calendar setting
+        // can be on without macOS having asked (set in the file, or access reset). The first run
+        // asks from its welcome window instead.
+        if !isFirstRun {
+            let notify = s.autoRecord, calendar = s.useCalendarTitles
             Task { [weak self] in
-                if await !CalendarTitle.requestAccess() { self?.settings.useCalendarTitles = false }
+                if await !Permissions.askAtLaunch(notifications: notify, calendar: calendar) {
+                    self?.settings.useCalendarTitles = false
+                }
+                self?.microphoneDenied = Permissions.microphoneDenied
             }
         }
         // Old audio is cleared at launch as well as after each meeting.

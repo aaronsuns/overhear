@@ -11,6 +11,16 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Overhear" "$APP/Contents/MacOS/overhear"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 for b in "$BIN"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
-# Ad-hoc signature for local use. Releases are signed with a Developer ID instead.
-codesign --force --deep --sign - --options runtime --entitlements Support/overhear.entitlements "$APP"
+# Local builds sign with "overhear local signing" when it exists (scripts/make-signing-identity.sh),
+# so macOS keeps the app's permissions across rebuilds; otherwise ad-hoc, and macOS asks again
+# after each build. OVERHEAR_SIGN_IDENTITY overrides both. Releases use a Developer ID.
+IDENTITY="${OVERHEAR_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ]; then
+    if security find-identity -v -p codesigning 2>/dev/null | grep -qF '"overhear local signing"'; then
+        IDENTITY="overhear local signing"
+    else
+        IDENTITY="-"
+    fi
+fi
+codesign --force --deep --sign "$IDENTITY" --options runtime --entitlements Support/overhear.entitlements "$APP"
 echo "built $APP"
