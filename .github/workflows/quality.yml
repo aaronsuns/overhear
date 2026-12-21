@@ -1,0 +1,58 @@
+name: Speaking quality
+
+# Scripted meetings through the real models (see scripts/quality.sh). Runs only when something
+# that shapes the transcript changes, weekly (macOS or its voices may change), and on demand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Sources/OverhearASR/**
+      - Sources/OverhearCore/**
+      - Sources/OverhearAudio/**
+      - Sources/overhear-probe/Quality.swift
+      - Package.swift
+      - Package.resolved
+      - Tests/Quality/**
+      - scripts/quality.sh
+      - .github/workflows/quality.yml
+  pull_request:
+    paths:
+      - Sources/OverhearASR/**
+      - Sources/OverhearCore/**
+      - Sources/OverhearAudio/**
+      - Sources/overhear-probe/Quality.swift
+      - Package.swift
+      - Package.resolved
+      - Tests/Quality/**
+      - scripts/quality.sh
+      - .github/workflows/quality.yml
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  quality:
+    name: Speaking quality
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: build-release-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: build-release-${{ runner.os }}-
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Application Support/overhear/models
+          key: models-${{ hashFiles('Package.resolved') }}
+      - name: Voices
+        run: say -v '?' | grep -E '^(Samantha|Daniel|Fred) '
+      - name: Speaking quality
+        run: scripts/quality.sh quality-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-report
+          path: quality-report.json
+          if-no-files-found: ignore

@@ -1,0 +1,31 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds the app and publishes it on the Releases page as a disk image
+# and a zip. The app is signed ad hoc (no paid Apple account), so the release notes say how to
+# open it the first time.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: scripts/test.sh
+      - name: Build the app
+        run: OVERHEAR_VERSION="${GITHUB_REF_NAME#v}" scripts/build-app.sh
+      - name: Package
+        run: scripts/package.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "dist/overhear-$V.dmg" "dist/overhear-$V.zip" \
+            --title "overhear $V" --notes-file .github/release-notes.md --generate-notes

@@ -8,7 +8,8 @@ import OverhearCore
 /// App-wide state: settings, the loaded speech model and the meeting controller.
 @MainActor
 public final class AppModel: ObservableObject {
-    public static let version = "0.1.0"
+    /// The app's version from its Info.plist (the release tag); "dev" when run outside the app bundle.
+    public static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 
     @Published public var settings: Settings {
         didSet {

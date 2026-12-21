@@ -15,6 +15,9 @@ hand to an AI later.
 - English, Swedish and 23 other European languages, detected automatically.
 - Nothing leaves your Mac. No account, no cloud service, no API key.
 
+**[Download the latest version](https://github.com/aaronsuns/overhear/releases/latest)** (macOS 14.4 or
+later, Apple silicon). It is free; see [Install](#install) for the one extra click macOS asks for.
+
 <p align="center"><img src="docs/images/live-transcript.png" width="760" alt="The live transcript window, with each speaker's lines under their name"></p>
 
 <p align="center">
@@ -116,17 +119,34 @@ folder, which may be a git repository.
 ## Requirements
 
 - macOS 14.4 or later, Apple silicon. An M1 with 8 GB is the minimum.
-- About 1.5 GB of disk for the speech model, downloaded on first use.
+- About 2.5 GB of disk for the speech models, downloaded on first use.
 - Permissions, asked for on first use: **Microphone** and **System Audio Recording**.
   Optional: **Notifications** and **Calendars**.
 
 ## Install
 
 overhear isn't notarized by Apple: that needs a paid Apple Developer account ($99 a year). So
-there is no one-click download, and macOS warns about an app from the internet that it can't
-check. Two ways to run it that cost nothing:
+macOS warns about it the first time, because it can't check an app from the internet. Two ways to
+run it that cost nothing:
 
-### Build it yourself (recommended)
+### Download it
+
+1. Download **overhear-&lt;version&gt;.dmg** from the
+   [latest release](https://github.com/aaronsuns/overhear/releases/latest), open it and drag
+   **overhear** into **Applications**.
+2. Double-click overhear in Applications. macOS says "Apple could not verify overhear is free of
+   malware"; click **Done**.
+3. Open **System Settings → Privacy & Security**, scroll down to "overhear was blocked", click
+   **Open Anyway** and confirm with your password. You do this once.
+
+Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/overhear.app`, then open it
+normally. Either way, do this only for a build you trust: that check is what notarization would
+have done for you. (On macOS 14, Control-click → **Open** also works; macOS 15 removed it.)
+
+A downloaded build is signed ad hoc, so after installing a new version macOS asks for the
+permissions again. The version is shown at the bottom of the menu.
+
+### Build it yourself
 
 Needs the Swift 6 toolchain: Xcode, or the Command Line Tools (`xcode-select --install`).
 
@@ -146,27 +166,36 @@ signing identity. With the local certificate from `make-signing-identity.sh`, a 
 keeps them. Without it the build is signed ad hoc, and macOS asks again after every build.
 overhear asks for all of them when it launches, so no dialog interrupts a meeting.
 
-### A downloaded build
-
-When a release on GitHub has a zipped app, macOS blocks it the first time: "Apple could not
-verify overhear is free of malware". To open it anyway:
-
-1. Unzip it, move `overhear.app` to Applications and double-click it. macOS refuses; click
-   **Done**.
-2. Open **System Settings → Privacy & Security**, scroll down to "overhear was blocked", click
-   **Open Anyway** and confirm with your password.
-
-Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/overhear.app`, then open it
-normally. Either way, do this only for a build you trust: that check is what notarization would
-have done for you. (On macOS 14, Control-click → **Open** also works; macOS 15 removed it.)
-
 ## Development
 
 ```
 scripts/test.sh                          # unit tests
 OVERHEAR_MODEL_TESTS=1 scripts/test.sh   # also runs the real models (downloads them)
 swift scripts/make-icon.swift            # redraws the app icon
+scripts/quality.sh                       # speaking quality test (below)
 ```
+
+### Speaking quality test
+
+`scripts/quality.sh` checks the whole path from speech to labelled text. Each script in
+`Tests/Quality/` is a short meeting written as `Voice: line`; the Mac's `say` voices speak it, the
+audio goes through the same models as a real meeting, and the result is scored against the script:
+
+- **words wrong**: word error rate of the final transcript,
+- **speakers right**: share of lines the after-meeting pass gives to the right voice,
+- **live speakers right**: the same for the labels the live window shows.
+
+It fails when a score is past `Tests/Quality/limits.json`, and writes the scores to
+`.build/quality-report.json`. The first run downloads the models; after that it takes under a
+minute. Use voices that sound clearly different: the diarizer can merge similar ones.
+
+### CI and releases
+
+- **CI** (every push and pull request): unit tests and an app build.
+- **Speaking quality**: only when a change can affect transcripts (the ASR, core and audio code,
+  the package versions, the quality scripts), once a week, and on demand from the Actions tab.
+- **Release**: pushing a tag such as `v0.2.0` builds the app with that version and publishes a
+  disk image and a zip on the Releases page (`scripts/package.sh` makes the same files locally).
 
 `overhear-probe` (`swift run overhear-probe`) is a command-line helper for debugging capture:
 `activity <seconds>` shows the meeting apps' microphone and sound state and when a meeting

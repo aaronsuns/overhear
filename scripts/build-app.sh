@@ -10,6 +10,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Overhear" "$APP/Contents/MacOS/overhear"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+# OVERHEAR_VERSION (set by the release workflow from the tag) replaces the version in Info.plist.
+if [ -n "$OVERHEAR_VERSION" ]; then
+    /usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $OVERHEAR_VERSION" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set CFBundleVersion $OVERHEAR_VERSION" "$APP/Contents/Info.plist"
+fi
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # drawn by scripts/make-icon.swift
 for b in "$BIN"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 # Local builds sign with "overhear local signing" when it exists (scripts/make-signing-identity.sh),

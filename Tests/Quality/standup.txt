@@ -1,0 +1,10 @@
+# A quick stand-up with two people, with short replies.
+Daniel: Morning. Yesterday I finished the export feature and started on the settings page.
+Samantha: Nice. Any problems with the export?
+Daniel: Not really. The large files were slow, so I added a progress bar.
+Samantha: Good idea.
+Daniel: Today I will finish the settings page and write the tests for it.
+Samantha: Great. I spent yesterday on customer calls. Two of them asked for a dark mode.
+Daniel: We can look at that next week.
+Samantha: Sounds good. That's all from me.
+Daniel: Same here. See you tomorrow.

@@ -59,7 +59,13 @@ public struct MenuView: View {
                     await controller.stop()
                     NSApp.terminate(nil)
                 }
-            } label: { MenuRowLabel("Quit overhear", icon: "power") }
+            } label: {
+                HStack {
+                    MenuRowLabel("Quit overhear", icon: "power")
+                    Spacer()
+                    Text("v\(AppModel.version)").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
             .buttonStyle(MenuRowStyle())
         }
         .padding(12)

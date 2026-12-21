@@ -1,0 +1,12 @@
+# A planning meeting with three people. One line per turn: "Voice: what they say".
+# Voices are macOS say voices; keep numbers out of the text (spoken and written forms differ).
+Samantha: Good morning everyone. Let's start with the release. Where are we with the new onboarding flow?
+Daniel: The design is done and the first build went out to testers yesterday. Feedback so far is positive, mostly small copy changes.
+Fred: I went through the analytics this morning. More people finish the sign up since we shortened the form.
+Samantha: That's great news. Can we keep the shorter form for the launch?
+Daniel: Yes. I will fix the copy today, and we can ship on Thursday.
+Fred: Then I will prepare the announcement and share a draft by Wednesday afternoon.
+Samantha: Perfect. Is anything blocking us?
+Daniel: Only the review of the payment screen. I asked the security team to look at it this week.
+Fred: I can help with the test plan if that speeds things up.
+Samantha: Thank you both. Let's check in again on Friday.

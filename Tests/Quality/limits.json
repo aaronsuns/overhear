@@ -1,0 +1,5 @@
+{
+  "maxWordErrorRate": 0.05,
+  "minSpeakerAccuracy": 0.85,
+  "minLiveSpeakerAccuracy": 0.85
+}

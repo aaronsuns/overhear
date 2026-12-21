@@ -10,6 +10,11 @@ import FluidAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe quality [--scripts dir] [--limits file] [--report file.json]: the speaking
+// quality test (scripted meetings through the real models, scored against the script).
+if args.count >= 2, args[1] == "quality" {
+    exit(try await Quality.run(args))
+}
 // overhear-probe name <transcript.md> "Speaker 1=Anna" ... [--me <my name>]: names a meeting's
 // voices as the Name speakers window does (renames the lines, teaches the voice library).
 if args.count >= 4, args[1] == "name" {
