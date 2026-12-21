@@ -3,7 +3,20 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - site/**
+      - docs/**
+      - "**.md"
   pull_request:
+    paths-ignore:
+      - site/**
+      - docs/**
+      - "**.md"
+
+# A newer push replaces a run still going on the same branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
