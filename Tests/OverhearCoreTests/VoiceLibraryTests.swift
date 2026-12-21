@@ -126,14 +126,3 @@ private func lib(_ pairs: (String, [Float])...) -> VoiceLibrary {
     #expect(l.voices.isEmpty)
 }
 
-@Test func renameMovesTheVoiceOrJoinsAnExistingOne() {
-    var lib = VoiceLibrary()
-    lib.learn(name: "Anna", source: "m1/Speaker 1", embedding: [1, 0])
-    lib.learn(name: "Bo", source: "m1/Speaker 2", embedding: [0, 1])
-    lib.learn(name: "Bo Ek", source: "m2/Speaker 1", embedding: [0, 1])
-    lib.rename("Anna", to: "Anna Berg")
-    lib.rename("Bo", to: "Bo Ek")
-    lib.rename("Nobody", to: "X")
-    #expect(lib.voices.map(\.name).sorted() == ["Anna Berg", "Bo Ek"])
-    #expect(lib.voices.first { $0.name == "Bo Ek" }?.samples.map(\.source).sorted() == ["m1/Speaker 2", "m2/Speaker 1"])
-}

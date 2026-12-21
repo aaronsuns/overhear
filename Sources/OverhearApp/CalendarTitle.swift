@@ -79,7 +79,7 @@ public enum CalendarTitle {
 
     /// The event at a meeting's start: its title and who was invited; nil without access or event.
     public static func meetingEvent(at date: Date) -> MeetingEvent? {
-        event(at: date).map { MeetingEvent(title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines), attendees: $0.attendees) }
+        event(at: date).map { MeetingEvent(title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines), attendees: $0.attendees.map(SpeakerNaming.displayName)) }
     }
 
     private static func event(at now: Date) -> Event? {

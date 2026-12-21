@@ -38,3 +38,24 @@ private func result(_ speakers: [String]) -> FinalResult {
     let (_, renames) = MeetingNames.complete(result(["Me", "Anna", "Anna Berg"]), attendees: ["Anna Berg"], myName: "Me")
     #expect(renames.isEmpty)
 }
+
+@Test func attendeesWrittenLastFirstAreMatchedByTheirFirstName() {
+    // "Berg, Anna" is an Anna too: two Annas, so nothing is renamed (not "Anna Ek" by elimination).
+    let (_, renames) = MeetingNames.complete(result(["Me", "Anna"]), attendees: ["Berg, Anna", "Anna Ek"], myName: "Me")
+    #expect(renames.isEmpty)
+    let (_, one) = MeetingNames.complete(result(["Me", "Anna"]), attendees: ["Berg, Anna"], myName: "Me")
+    #expect(one == ["Anna": "Anna Berg"])
+}
+
+@Test func aFullNameEqualToMineIsNeverGiven() {
+    // I didn't speak, so "Me Too" isn't among the speakers; it is still my name.
+    let (_, renames) = MeetingNames.complete(result(["Anna"]), attendees: ["Anna Berg"], myName: "Anna Berg")
+    #expect(renames.isEmpty)
+}
+
+@Test func aFullNameThatIsAnotherKnownVoiceIsNotGiven() {
+    // The library knows an "Anna Berg" who is someone else than this meeting's "Anna".
+    let (_, renames) = MeetingNames.complete(result(["Me", "Anna"]), attendees: ["Anna Berg"], myName: "Me",
+                                             known: ["Anna", "anna berg"])
+    #expect(renames.isEmpty)
+}

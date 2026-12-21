@@ -33,8 +33,9 @@ name, during the meeting as well as after it.
 - With **Use the calendar event** on (Settings, asks for calendar access), the file is named
   after the event in progress, from the calendars in the Mac's Calendar app. After the meeting
   the transcript's `attendees` come from the event, a voice named with a first name ("Anna")
-  becomes the only invitee with that first name ("Anna Berg"), here and in the voice library,
-  and the Name speakers window offers the invitees as names.
+  becomes the only invitee with that first name ("Anna Berg") in that transcript, and the Name
+  speakers window offers the invitees as names. The calendar is read when the after-meeting pass
+  finishes.
   Other meetings are called "Meeting".
 - Turn it all off with **Record meetings automatically** in Settings.
 

@@ -20,18 +20,17 @@ public final class FinalPassQueue: ObservableObject {
     private let pollSeconds: Double
     private let voicesFolder: URL
     private let event: @MainActor (Date) -> MeetingEvent?
-    /// Told which voices the calendar renamed, so the library can follow.
-    public var onRenamed: @MainActor ([String: String]) -> Void
+    private let libraryNames: @MainActor () -> [String]
     private var queue: [URL] = []
     private var worker: Task<Void, Never>?
 
     public init(settings: @escaping @MainActor () -> Settings, isRecording: @escaping @MainActor () -> Bool,
                 process: @escaping Process, voicesFolder: URL = VoiceLibrary.meetingsFolder, pollSeconds: Double = 5,
                 event: @escaping @MainActor (Date) -> MeetingEvent? = { _ in nil },
-                onRenamed: @escaping @MainActor ([String: String]) -> Void = { _ in }) {
+                libraryNames: @escaping @MainActor () -> [String] = { [] }) {
         self.settings = settings
         self.event = event
-        self.onRenamed = onRenamed
+        self.libraryNames = libraryNames
         self.isRecording = isRecording
         self.process = process
         self.pollSeconds = pollSeconds
@@ -143,12 +142,13 @@ public final class FinalPassQueue: ObservableObject {
             // Nothing recognised: keep what the live pass wrote.
             try? MeetingFile.rewrite(url: url, lines: nil, set: final.merging(fromCalendar) { $1 }, remove: [Self.attemptField])
         case let .success(raw):
-            let (r, renames) = MeetingNames.complete(raw, attendees: found?.attendees ?? [], myName: s.myName)
+            let r = found.map {
+                MeetingNames.complete(raw, attendees: $0.attendees, myName: s.myName, known: libraryNames()).result
+            } ?? raw
             try? MeetingFile.rewrite(url: url, lines: r.lines, set: final.merging([
                 "speakers": MeetingFile.yamlList(r.speakers),
                 "model": MeetingFile.yamlString(FinalPass.modelName),
             ]) { $1 }.merging(fromCalendar) { $1 }, remove: [Self.attemptField])
-            if !renames.isEmpty { onRenamed(renames) }
             // Kept so the speakers can be named afterwards.
             if !r.voices.isEmpty {
                 let voices = r.voices.keys.sorted().map { MeetingVoice(id: $0, label: $0, embedding: r.voices[$0]!) }

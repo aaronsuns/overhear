@@ -82,21 +82,6 @@ public struct VoiceLibrary: Codable, Equatable, Sendable {
         voices.removeAll { $0.samples.isEmpty }
     }
 
-    /// Gives `old`'s samples to `new` (a short name becoming the full one), joining `new` if it
-    /// already has samples; the newest are kept.
-    public mutating func rename(_ old: String, to new: String) {
-        guard old != new, let i = voices.firstIndex(where: { $0.name == old }) else { return }
-        let samples = voices.remove(at: i).samples
-        if let j = voices.firstIndex(where: { $0.name == new }) {
-            voices[j].samples.append(contentsOf: samples)
-            if voices[j].samples.count > Self.maxSamples {
-                voices[j].samples.removeFirst(voices[j].samples.count - Self.maxSamples)
-            }
-        } else {
-            voices.append(Voice(name: new, samples: samples))
-        }
-    }
-
     public mutating func forget(_ name: String) {
         voices.removeAll { $0.name == name }
     }

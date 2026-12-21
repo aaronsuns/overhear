@@ -35,7 +35,7 @@ private final class Calls: @unchecked Sendable {
 private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainActor () -> Bool = { false },
                    calls: Calls = Calls(),
                    voices: [String: [Float]] = [:],
-                   event: MeetingEvent? = nil, renamed: Renames = Renames(),
+                   event: MeetingEvent? = nil, renamed: Renames = Renames(), known: [String] = [],
                    result: @escaping @Sendable () throws -> ([TranscriptLine], [String]) = {
                        ([TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], ["Me", "Speaker 1"])
                    }) -> FinalPassQueue {
@@ -54,11 +54,10 @@ private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainAct
         voicesFolder: dir.appendingPathComponent("voices"),
         pollSeconds: 0.05,
         event: { date in renamed.asked = date; return event },
-        onRenamed: { renamed.all.append($0) })
+        libraryNames: { known })
 }
 
 @MainActor private final class Renames {
-    var all: [[String: String]] = []
     var asked: Date?
 }
 
@@ -359,7 +358,6 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     #expect(try text(md).contains("Anna Berg: final"))
     #expect(MeetingFile.field("speakers", of: md) == "[\"Me\", \"Anna Berg\"]")
     #expect(MeetingVoices.load(dir.appendingPathComponent("voices/2026-12-19-1000-sync.json")).map(\.label) == ["Anna Berg"])
-    #expect(r.all == [["Anna": "Anna Berg"]])
 }
 
 @MainActor @Test func withoutAnEventNothingIsAdded() async throws {
@@ -372,5 +370,27 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     await q.idle()
     #expect(MeetingFile.field("title", of: md) == "\"Meeting\"")
     #expect(MeetingFile.field("attendees", of: md) == "[]")
-    #expect(r.all.isEmpty)
+    #expect(try text(md).contains("Anna: final"))
+}
+
+
+@MainActor @Test func aFullNameOfAnotherKnownVoiceIsNotGiven() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = queue(dir, voices: ["Anna": [0, 1]], event: MeetingEvent(title: "Sync", attendees: ["Anna Berg"]),
+                  known: ["Anna", "Anna Berg"],
+                  result: { ([TranscriptLine(start: 2, speaker: "Anna", text: "final")], ["Me", "Anna"]) })
+    q.enqueue(md)
+    await q.idle()
+    #expect(try text(md).contains("Anna: final"))
+}
+
+@MainActor @Test func aPassWithNoLinesStillGetsTheCalendarFields() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir, title: "Meeting")
+    let q = queue(dir, event: MeetingEvent(title: "Weekly sync", attendees: ["Anna Berg"]), result: { ([], []) })
+    q.enqueue(md)
+    await q.idle()
+    #expect(MeetingFile.field("title", of: md) == "\"Weekly sync\"")
+    #expect(MeetingFile.field("attendees", of: md) == "[\"Anna Berg\"]")
 }
