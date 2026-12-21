@@ -36,13 +36,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: .build
           key: build-release-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
           restore-keys: build-release-${{ runner.os }}-
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/Library/Application Support/overhear/models
           key: models-${{ hashFiles('Package.resolved') }}
@@ -50,7 +50,7 @@ jobs:
         run: say -v '?' | grep -E '^(Samantha|Daniel|Fred) '
       - name: Speaking quality
         run: scripts/quality.sh quality-report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: quality-report
