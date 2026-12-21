@@ -2,63 +2,144 @@ import AppKit
 import OverhearAudio
 import SwiftUI
 
+/// Settings in the style of System Settings: a sidebar of pages, each a short grouped form.
 public struct SettingsView: View {
     @ObservedObject var model: AppModel
-    @State private var appsText = ""
-    @State private var forgetError: String?
+    @State private var page: Page = .general
 
     public init(model: AppModel) { self.model = model }
 
+    enum Page: String, CaseIterable, Identifiable {
+        case general = "General", recording = "Recording", speakers = "Speakers", audio = "Audio"
+        var id: Self { self }
+        var icon: String {
+            switch self {
+            case .general: "gearshape.fill"
+            case .recording: "record.circle.fill"
+            case .speakers: "person.2.fill"
+            case .audio: "waveform"
+            }
+        }
+        var tint: Color {
+            switch self {
+            case .general: .gray
+            case .recording: .red
+            case .speakers: .blue
+            case .audio: .orange
+            }
+        }
+    }
+
     public var body: some View {
-        Form {
-            Section("Transcripts") {
-                HStack {
-                    Text(model.settings.outputFolder.path).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Choose…", action: chooseFolder)
+        NavigationSplitView {
+            List(Page.allCases, selection: $page) { p in
+                Label { Text(p.rawValue) } icon: { IconTile(symbol: p.icon, tint: p.tint) }
+                    .padding(.vertical, 2)
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch page {
+                case .general: GeneralPage(model: model)
+                case .recording: RecordingPage(model: model)
+                case .speakers: SpeakersPage(model: model)
+                case .audio: AudioPage(model: model)
                 }
-                Toggle("Tell speakers apart after the meeting", isOn: $model.settings.speakersAfterMeeting)
-                Text("Transcribes the meeting again with a better model and labels the other voices by name if you have named them before, else Speaker 1, Speaker 2… Takes a minute or so after the meeting, on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .formStyle(.grouped)
+            .navigationTitle(page.rawValue)
+        }
+        .frame(minWidth: 680, idealWidth: 720, minHeight: 460, idealHeight: 560)
+    }
+}
+
+/// A white symbol on a coloured rounded square, as in System Settings' sidebar.
+struct IconTile: View {
+    let symbol: String
+    let tint: Color
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(RoundedRectangle(cornerRadius: 6).fill(tint.gradient))
+    }
+}
+
+/// A folder as Finder shows it, with buttons to change it and to open it.
+private struct FolderRow: View {
+    let title: String
+    let url: URL
+    let choose: (URL) -> Void
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable().frame(width: 18, height: 18)
+                Text(shortPath).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    .help(url.path)
+                Button("Choose…", action: pick).controlSize(.small)
+                Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "arrow.up.forward.app") }
+                    .buttonStyle(.borderless).help("Open in Finder")
+            }
+        }
+    }
+
+    private var shortPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
+    }
+
+    private func pick() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.directoryURL = url
+        if p.runModal() == .OK, let u = p.url { choose(u) }
+    }
+}
+
+private struct Footnote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct GeneralPage: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Your name in transcripts", text: $model.settings.myName)
+                Picker("Microphone", selection: $model.settings.micDeviceUID) {
+                    Text("Same as the meeting app").tag(String?.none)
+                    ForEach(MicSource.inputDevices(), id: \.uid) { d in Text(d.name).tag(String?.some(d.uid)) }
+                }
+            } header: { Text("You") } footer: {
+                Footnote("By default overhear uses the microphone your meeting app uses. Headphones avoid echo.")
             }
             Section {
-                Toggle("Label speakers during the meeting", isOn: $model.settings.speakersLive)
-                Text("The live transcript shows Speaker 1, Speaker 2… instead of Others, and the name of a voice you have named once it has heard enough of it. Up to four voices; the after-the-meeting pass corrects the rest.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                FolderRow(title: "Save transcripts in", url: model.settings.outputFolder) { model.settings.outputFolder = $0 }
+            } header: { Text("Transcripts") } footer: {
+                Footnote("Each meeting is a Markdown file named after its date, time and title.")
             }
-            Section("Voices") {
-                if model.voiceLibrary.voices.isEmpty {
-                    Text("No named voices yet. To name the speakers of a meeting, choose Name speakers… in the menu.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(model.voiceLibrary.voices, id: \.name) { v in
-                    HStack {
-                        Text(v.name)
-                        Text(v.samples.count == 1 ? "1 meeting" : "\(v.samples.count) meetings").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Forget") {
-                            do { try model.forgetVoice(v.name) } catch { forgetError = error.localizedDescription }
-                        }
-                    }
-                }
-                if let e = forgetError { Text("Couldn't forget the voice: \(e)").font(.caption).foregroundStyle(.red) }
-                Text("Voices are kept only on this Mac, as numbers that describe how each person sounds, not as audio.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Section("Audio") {
-                Picker("Keep each meeting's audio for", selection: $model.settings.keepAudioDays) {
-                    Text("Don't keep").tag(0)
-                    ForEach([7, 14, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
-                }
-                HStack {
-                    Text(model.settings.audioFolder.path).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Choose…", action: chooseAudioFolder)
-                }
-                Text("Kept audio lets you transcribe a meeting again with a better model. About 30 MB an hour.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Automatic recording") {
+        }
+    }
+}
+
+private struct RecordingPage: View {
+    @ObservedObject var model: AppModel
+    @State private var appsText = ""
+
+    var body: some View {
+        Form {
+            Section {
                 Toggle("Record meetings automatically", isOn: $model.settings.autoRecord)
                 Toggle("Use the calendar event: title, attendees and full names", isOn: $model.settings.useCalendarTitles)
                     .onChange(of: model.settings.useCalendarTitles) { _, on in
@@ -67,64 +148,111 @@ public struct SettingsView: View {
                             if await !CalendarTitle.requestAccess() { model.settings.useCalendarTitles = false }
                         }
                     }
-                Text("Starts when a meeting app turns on its microphone, stops 20 s after the call ends. Meetings not in your calendar are called \"Meeting\".")
-                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Automatic recording") } footer: {
+                Footnote("Starts when a meeting app turns on its microphone, stops 20 s after the call ends. Meetings not in your calendar are called \"Meeting\".")
             }
-            Section("Stop by itself") {
+            Section {
                 Picker("When nobody has spoken for", selection: $model.settings.stopAfterQuietMinutes) {
-                    ForEach([3, 5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
+                    ForEach([1, 2, 3, 5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
                     Text("Never").tag(0)
                 }
                 Picker("When the recording reaches", selection: $model.settings.maxRecordingMinutes) {
                     ForEach([60, 120, 180, 240, 480], id: \.self) { Text("\($0 / 60) h").tag($0) }
                     Text("No limit").tag(0)
                 }
-                Text("Nobody speaking stops only recordings you started yourself; a meeting recorded automatically stops when its call ends.")
-                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Stop by itself") } footer: {
+                Footnote("Nobody speaking stops only recordings you started yourself; a meeting recorded automatically stops when its call ends.")
             }
-            Section("You") {
-                TextField("Your name in transcripts", text: $model.settings.myName)
-                Picker("Microphone", selection: $model.settings.micDeviceUID) {
-                    Text("Same as the meeting app").tag(String?.none)
-                    ForEach(MicSource.inputDevices(), id: \.uid) { d in Text(d.name).tag(String?.some(d.uid)) }
-                }
-                Text("By default overhear uses the microphone your meeting app uses. Headphones avoid echo.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Meeting apps") {
+            Section {
                 TextEditor(text: $appsText)
-                    .font(.body.monospaced())
-                    .frame(height: 70)
+                    .font(.callout.monospaced())
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 64)
                     .onChange(of: appsText) {
                         model.settings.meetingAppBundleIDs = appsText.split(whereSeparator: \.isNewline)
                             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                     }
-                Text("One bundle ID per line. If none is running, overhear records all system audio.")
-                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Meeting apps") } footer: {
+                Footnote("One bundle ID per line. If none is running, overhear records all system audio.")
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 480)
-        // Tall enough to show most settings at once; macOS keeps it within the screen.
-        .frame(minHeight: 420, idealHeight: 1100)
         .onAppear { appsText = model.settings.meetingAppBundleIDs.joined(separator: "\n") }
     }
+}
 
-    private func chooseFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.canCreateDirectories = true
-        p.directoryURL = model.settings.outputFolder
-        if p.runModal() == .OK, let u = p.url { model.settings.outputFolder = u }
+private struct SpeakersPage: View {
+    @ObservedObject var model: AppModel
+    @State private var forgetError: String?
+    @State private var forgetting: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $model.settings.speakersLive) {
+                    Text("Label speakers during the meeting")
+                    Text("Names voices you've named once it has heard enough of them; up to four at a time.")
+                }
+                Toggle(isOn: $model.settings.speakersAfterMeeting) {
+                    Text("Tell speakers apart after the meeting")
+                    Text("Transcribes again with a better model and names the voices; takes a minute or so.")
+                }
+            } header: { Text("Speakers") } footer: {
+                Footnote("Without names, others are Speaker 1, Speaker 2… Everything runs on this Mac.")
+            }
+            Section {
+                if model.voiceLibrary.voices.isEmpty {
+                    Text("No named voices yet. To name the speakers of a meeting, choose Name speakers… in the menu.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(model.voiceLibrary.voices, id: \.name) { v in
+                    HStack(spacing: 10) {
+                        SpeakerBadge(name: v.name, tint: SpeakerStyle.tint(
+                            for: v.name, myName: model.settings.myName,
+                            order: model.voiceLibrary.voices.map(\.name)), size: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(v.name)
+                            Text(v.samples.count == 1 ? "Learned from 1 meeting" : "Learned from \(v.samples.count) meetings")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(role: .destructive) { forgetting = v.name } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).help("Forget \(v.name)'s voice")
+                    }
+                }
+                if let e = forgetError { Text("Couldn't forget the voice: \(e)").font(.caption).foregroundStyle(.red) }
+            } header: { Text("Voices") } footer: {
+                Footnote("Kept only on this Mac, as numbers that describe how each person sounds, not as audio.")
+            }
+        }
+        .confirmationDialog("Forget \(forgetting ?? "")'s voice?", isPresented: Binding(
+            get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })
+        ) {
+            Button("Forget", role: .destructive) {
+                if let name = forgetting {
+                    do { try model.forgetVoice(name) } catch { forgetError = error.localizedDescription }
+                }
+                forgetting = nil
+            }
+        } message: {
+            Text("Later meetings will show them as Speaker 1, Speaker 2… until you name them again.")
+        }
     }
+}
 
-    private func chooseAudioFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.canCreateDirectories = true
-        p.directoryURL = model.settings.audioFolder
-        if p.runModal() == .OK, let u = p.url { model.settings.audioFolder = u }
+private struct AudioPage: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Keep each meeting's audio for", selection: $model.settings.keepAudioDays) {
+                    Text("Don't keep").tag(0)
+                    ForEach([7, 14, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
+                }
+                FolderRow(title: "Save audio in", url: model.settings.audioFolder) { model.settings.audioFolder = $0 }
+            } header: { Text("Meeting audio") } footer: {
+                Footnote("Kept audio lets you transcribe a meeting again with a better model. About 30 MB an hour.")
+            }
+        }
     }
 }

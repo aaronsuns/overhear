@@ -43,7 +43,8 @@ struct OverhearMain: App {
         Window("overhear Settings", id: "settings") {
             SettingsView(model: model)
         }
-        .windowResizability(.contentSize)
+        .windowResizability(.contentMinSize)
+        .windowToolbarStyle(.unified(showsTitle: true))
         Window("Welcome", id: "welcome") {
             FirstRunView(model: model)
         }

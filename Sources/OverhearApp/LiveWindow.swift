@@ -20,8 +20,11 @@ public struct LiveWindow: View {
                     }
                     // Finished lines and the text still being spoken, together in time order,
                     // grouped into turns.
-                    ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                        TurnView(turn: turn, tint: tint(for: turn.speaker))
+                    let all = turns
+                    let order = all.reduce(into: [String]()) { if !$0.contains($1.speaker) { $0.append($1.speaker) } }
+                    ForEach(Array(all.enumerated()), id: \.offset) { _, turn in
+                        TurnView(turn: turn, tint: SpeakerStyle.tint(
+                            for: turn.speaker, myName: controller.settings.myName, order: order))
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -111,14 +114,6 @@ public struct LiveWindow: View {
         return out
     }
 
-    /// You in the accent colour; everyone else a steady colour of their own.
-    private func tint(for speaker: String) -> Color {
-        if speaker == controller.settings.myName { return .accentColor }
-        if speaker == "Others" { return .gray }
-        let palette: [Color] = [.orange, .green, .purple, .pink, .teal, .indigo, .brown, .mint, .cyan]
-        let n = speaker.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        return palette[n % palette.count]
-    }
 }
 
 private struct Line {
@@ -140,11 +135,7 @@ private struct TurnView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(initials)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(tint.gradient))
+            SpeakerBadge(name: turn.speaker, tint: tint, size: 30)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(turn.speaker).font(.headline).foregroundStyle(tint)
@@ -165,13 +156,6 @@ private struct TurnView: View {
             let piece = Text((i == 0 ? "" : " ") + l.text).foregroundColor(l.pending ? .secondary : .primary)
             return acc + piece
         }
-    }
-
-    private var initials: String {
-        let words = turn.speaker.split(separator: " ")
-        if words.count >= 2, words[0] == "Speaker", let n = words.last { return String(n.prefix(2)) }
-        let letters = words.prefix(2).compactMap(\.first)
-        return letters.isEmpty ? "?" : String(letters).uppercased()
     }
 
     private func clock(_ t: Double) -> String {
