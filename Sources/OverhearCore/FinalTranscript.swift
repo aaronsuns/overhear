@@ -79,9 +79,13 @@ public enum FinalTranscript {
         var order: [String] = []
         var unnamed = 0
         var previous: String?
-        let labelled: [(TimedWord, String)] = others.map { word in
+        var ids: [String] = others.map { word in
             let id = speaker(of: word, turns: turns) ?? previous ?? turns.first?.speaker ?? "?"
             previous = id
+            return id
+        }
+        ids = snapChanges(ids, words: others, turns: turns)
+        let labelled: [(TimedWord, String)] = zip(others, ids).map { word, id in
             if names[id] == nil {
                 order.append(id)
                 if let k = known[id], k != myName {   // the others track is never you
@@ -146,6 +150,75 @@ public enum FinalTranscript {
             }
         }
         return groups.filter { !$0.isEmpty }
+    }
+
+    /// A stretch of words with no turn needs this much speech to be told by its voice (shorter
+    /// ones match the wrong voice a third of the time).
+    public static let minStretch: TimeInterval = 1.5
+    /// A pause this long between words without a turn starts a new stretch.
+    static let stretchGap: TimeInterval = 0.5
+
+    /// Runs of words that no turn overlaps (the diarizer skips short remarks), each at least
+    /// `minStretch` long, for naming by voice.
+    public static func uncoveredStretches(_ words: [TimedWord], turns: [SpeakerTurn]) -> [Range<TimeInterval>] {
+        let sortedTurns = turns.sorted { $0.start < $1.start }
+        func covered(_ w: TimedWord) -> Bool {
+            sortedTurns.contains { min(w.end, $0.end) - max(w.start, $0.start) > 0 }
+        }
+        var out: [Range<TimeInterval>] = []
+        var run: (start: TimeInterval, end: TimeInterval)?
+        func close() {
+            if let r = run, r.end - r.start >= minStretch { out.append(r.start..<r.end) }
+            run = nil
+        }
+        for w in words.sorted(by: { $0.start < $1.start }) {
+            if covered(w) { close(); continue }
+            if let r = run, w.start - r.end < stretchGap {
+                run = (r.start, max(r.end, w.end))
+            } else {
+                close()
+                run = (w.start, w.end)
+            }
+        }
+        close()
+        return out
+    }
+
+    /// How many words a change of speaker may move.
+    static let snapReach = 2
+    /// A word may move to a speaker whose turn edge is this close to it.
+    static let edgeSlack: TimeInterval = 0.4
+    /// A sentence end before a break counts as this much extra pause.
+    static let sentenceBonus: TimeInterval = 0.6
+
+    /// Moves each change of speaker to the best break within `snapReach` words: the longest pause,
+    /// a sentence end counting extra. The diarizer's turn edges are a few tenths of a second off,
+    /// which puts a word on the wrong side ("…the PRs. Great," / "great. I merged…"). Only words
+    /// within `edgeSlack` of the other speaker's turn may move.
+    static func snapChanges(_ ids: [String], words: [TimedWord], turns: [SpeakerTurn]) -> [String] {
+        var out = ids
+        func near(_ w: TimedWord, _ id: String) -> Bool {
+            turns.contains { $0.speaker == id && max($0.start - w.end, w.start - $0.end) <= edgeSlack }
+        }
+        func score(_ j: Int) -> TimeInterval {
+            let before = words[j - 1]
+            let end = before.text.last.map { ".?!".contains($0) } ?? false
+            return words[j].start - before.end + (end ? sentenceBonus : 0)
+        }
+        var i = 1
+        while i < out.count {
+            let a = out[i - 1], b = out[i]
+            guard a != b else { i += 1; continue }
+            // A cut at j: words before j are a's, from j on b's. Each keeps at least one word.
+            var lo = i
+            while lo - 1 >= 1, i - (lo - 1) <= snapReach, out[lo - 2] == a, near(words[lo - 1], b) { lo -= 1 }
+            var hi = i
+            while hi + 1 < out.count, (hi + 1) - i <= snapReach, out[hi + 1] == b, near(words[hi], a) { hi += 1 }
+            let best = (lo...hi).max { (score($0), $0 == i ? 1 : 0) < (score($1), $1 == i ? 1 : 0) }!
+            for k in min(best, i)..<max(best, i) { out[k] = best < i ? b : a }
+            i = max(best, i) + 1
+        }
+        return out
     }
 
     /// The turn that overlaps the word most; else the nearest one within `nearTurn`.

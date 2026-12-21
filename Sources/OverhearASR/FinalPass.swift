@@ -43,7 +43,7 @@ public actor FinalPass {
         let meWords = try await words(me)
         let otherWords = try await words(others)
         var d: (turns: [SpeakerTurn], voices: [String: [Float]]) = ([], [:])
-        if let others, !otherWords.isEmpty { d = try await diarize(others) }
+        if let others, !otherWords.isEmpty { d = try await voices(others, words: otherWords) }
         let r = FinalTranscript.build(me: meWords, others: otherWords, turns: d.turns, myName: myName,
                                       known: library.match(d.voices))
         return FinalResult(lines: r.lines, speakers: r.speakers, voices: r.voiceIDs.compactMapValues { d.voices[$0] })
@@ -52,14 +52,56 @@ public actor FinalPass {
     /// Who spoke when on one track, with the diarizer's own speaker ids, and each voice's
     /// embedding (256 numbers, not normalised) under the same id.
     public func diarize(_ url: URL) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        try await voices(url, words: [])
+    }
+
+    /// Turns this short get no embedding of their own.
+    static let embeddableTurn: TimeInterval = 1.0
+
+    /// The diarizer's turns, corrected: voices it merged are split apart by each turn's own
+    /// embedding, and stretches of `words` it left without a turn go to the nearest voice.
+    private func voices(_ url: URL, words: [TimedWord]) async throws
+        -> (turns: [SpeakerTurn], voices: [String: [Float]])
+    {
         // Not Sendable, so it lives only for this call (which also frees it between meetings).
         let d = OfflineDiarizerManager(config: diarizerConfig)
         try await d.prepareModels(directory: ModelStore.diarizerFolder)
-        let r = try await d.process(url)
-        let turns = r.segments.map {
+        // On disk rather than in memory: a long meeting is hundreds of MB of samples.
+        let (source, _) = try AudioSourceFactory().makeDiskBackedSource(
+            from: url, targetSampleRate: diarizerConfig.segmentation.sampleRate)
+        defer { source.cleanup() }
+        let r = try await d.process(audioSource: source, audioLoadingSeconds: 0)
+        let raw = r.segments.map {
             SpeakerTurn(start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds), speaker: $0.speakerId)
         }
-        return (turns, r.speakerDatabase ?? [:])
+        let database = r.speakerDatabase ?? [:]
+        // The corrections are a refinement: if embedding fails, the diarizer's own answer stands.
+        do {
+            let long = raw.indices.filter { raw[$0].end - raw[$0].start >= Self.embeddableTurn }
+            let embs = long.isEmpty ? [] : try await d.embedSpans(
+                audioSource: source, spans: long.map { raw[$0].start..<raw[$0].end })
+            var byTurn: [Int: [Float]] = [:]
+            for (i, e) in zip(long, embs) { byTurn[i] = e }
+            let voiced = raw.indices.map {
+                VoicedTurn(start: raw[$0].start, end: raw[$0].end, speaker: raw[$0].speaker, embedding: byTurn[$0])
+            }
+            var (turns, voices) = VoiceSplit.split(voiced, voices: database)
+            let stretches = FinalTranscript.uncoveredStretches(words, turns: turns)
+            if !stretches.isEmpty, !voices.isEmpty {
+                let es = try await d.embedSpans(audioSource: source, spans: stretches)
+                for (s, e) in zip(stretches, es) {
+                    if let id = VoiceSplit.nearest(e, in: voices) {
+                        turns.append(SpeakerTurn(start: s.lowerBound, end: s.upperBound, speaker: id))
+                    }
+                }
+                turns.sort { $0.start < $1.start }
+            }
+            return (turns, voices)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return (raw, database)
+        }
     }
 
     private func words(_ url: URL?) async throws -> [TimedWord] {

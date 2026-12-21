@@ -172,3 +172,20 @@ private let body = "\n[00:00:01] Aaron: Hi all.\n\n[00:00:03] Speaker 1: Hello.\
     #expect(left == [MeetingVoices.url(for: recent, in: f.voices).lastPathComponent])
     _ = old
 }
+
+@Test func suggestionsPutAttendeesFirstThenLibraryNames() {
+    let s = SpeakerNaming.suggestions(attendees: ["Anna Berg", "Bo Ek"], library: ["Cid", "Bo Ek"], myName: "Me", typed: [])
+    #expect(s == ["Anna Berg", "Bo Ek", "Cid"])
+}
+
+@Test func suggestionsSkipMyNameTypedNamesAndBadNames() {
+    let s = SpeakerNaming.suggestions(attendees: ["Me", "Anna Berg", "Bo: Ek", " "], library: ["Cid"], myName: "Me",
+                                      typed: ["anna berg"])
+    #expect(s == ["Cid"])
+}
+
+@Test func attendeeNamesWrittenLastFirstAreTurnedAround() {
+    #expect(SpeakerNaming.displayName("Berg, Anna") == "Anna Berg")
+    #expect(SpeakerNaming.displayName("Anna Berg") == "Anna Berg")
+    #expect(SpeakerNaming.displayName("  Anna  ") == "Anna")
+}

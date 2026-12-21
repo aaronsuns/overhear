@@ -10,6 +10,58 @@ import FluidAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe turn-voices <file> <out.json>: the diarizer's turns with a voice embedding per
+// turn (turns of 1 s or more) and each voice's own embedding, as JSON for analysis.
+if args.count == 4, args[1] == "turn-voices" {
+    let d = OfflineDiarizerManager(config: .default)
+    try await d.prepareModels(directory: ModelStore.diarizerFolder)
+    let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: args[2]))
+    let r = try await d.process(audio: samples)
+    let long = r.segments.filter { $0.endTimeSeconds - $0.startTimeSeconds >= 1.0 }
+    let embs = try await d.embedSpans(audioSource: ArrayAudioSampleSource(samples: samples),
+                                      spans: long.map { Double($0.startTimeSeconds)..<Double($0.endTimeSeconds) })
+    let turns: [[String: Any]] = zip(long, embs).map { s, e in
+        ["start": s.startTimeSeconds, "end": s.endTimeSeconds, "speaker": s.speakerId, "emb": e]
+    }
+    let all: [[String: Any]] = r.segments.map { ["start": $0.startTimeSeconds, "end": $0.endTimeSeconds, "speaker": $0.speakerId] }
+    let out: [String: Any] = ["turns": turns, "segments": all, "voices": r.speakerDatabase ?? [:]]
+    try JSONSerialization.data(withJSONObject: out).write(to: URL(fileURLWithPath: args[3]))
+    print("\(r.segments.count) turns, \(long.count) embedded, \(r.speakerDatabase?.count ?? 0) voices")
+    exit(0)
+}
+// overhear-probe diarize <file> [--threshold x] [--min n] [--num n]: who spoke when, voices only
+// (no speech model), with each voice's total speaking time. For tuning the voice separation.
+if args.count >= 3, args[1] == "diarize" {
+    func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    var c = OfflineDiarizerConfig.default
+    if let t = opt("--threshold").flatMap(Double.init) { c.clustering.threshold = t }
+    if let n = opt("--min").flatMap(Int.init) { c.clustering.minSpeakers = n }
+    if let n = opt("--num").flatMap(Int.init) { c.clustering.numSpeakers = n }
+    if let x = opt("--minseg").flatMap(Double.init) { c.embedding.minSegmentDurationSeconds = x }
+    if args.contains("--overlap") { c.embedding.excludeOverlap = false }
+    if args.contains("--refined") {
+        let t0 = Date()
+        let r = try await FinalPass().diarize(URL(fileURLWithPath: args[2]))
+        var total: [String: Double] = [:]
+        for t in r.turns { total[t.speaker, default: 0] += t.end - t.start }
+        print("refined: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(total.count) voices")
+        for (k, v) in total.sorted(by: { $0.value > $1.value }) { print(String(format: "  %@ %6.0f s", k, v)) }
+        for t in r.turns { print(String(format: "  %7.1f–%7.1f  %@", t.start, t.end, t.speaker)) }
+        exit(0)
+    }
+    let d = OfflineDiarizerManager(config: c)
+    try await d.prepareModels(directory: ModelStore.diarizerFolder)
+    let t0 = Date()
+    let r = args.contains("--samples")
+        ? try await d.process(audio: try AudioConverter().resampleAudioFile(URL(fileURLWithPath: args[2])))
+        : try await d.process(URL(fileURLWithPath: args[2]))
+    var total: [String: Float] = [:]
+    for s in r.segments { total[s.speakerId, default: 0] += s.endTimeSeconds - s.startTimeSeconds }
+    print("diarize: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(total.count) voices, \(String(format: "%.0f", total.values.reduce(0, +))) s of turns")
+    for (k, v) in total.sorted(by: { $0.value > $1.value }) { print(String(format: "  %@ %6.0f s", k, v)) }
+    for s in r.segments { print(String(format: "  %7.1f–%7.1f  %@", s.startTimeSeconds, s.endTimeSeconds, s.speakerId)) }
+    exit(0)
+}
 // overhear-probe activity <seconds> [bundle-ids]: the meeting apps' mic/sound state each second.
 if args.count >= 3, args[1] == "activity", let seconds = Int(args[2]) {
     let ids = args.count > 3 ? Array(args[3...]) : Settings.default.meetingAppBundleIDs

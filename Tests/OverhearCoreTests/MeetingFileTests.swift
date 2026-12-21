@@ -222,3 +222,10 @@ private func finalFile(_ body: String, speakers: [String]) throws -> URL {
         TranscriptLine(start: 3723, speaker: "Aaron", text: "Hi"),
     ])
 }
+
+@Test func meetingStartIsReadFromTheFrontMatter() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("start-\(UUID().uuidString).md")
+    try "---\ntitle: \"Meeting\"\nstart: 2026-12-21T09:00:54Z\nstatus: final\n---\n\n".write(to: url, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(MeetingFile.start(of: url) == ISO8601DateFormatter().date(from: "2026-12-21T09:00:54Z"))
+}

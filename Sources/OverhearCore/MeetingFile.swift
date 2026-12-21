@@ -82,6 +82,11 @@ public enum MeetingFile {
         field("status", of: url).flatMap(MeetingInfo.Status.init(rawValue:))
     }
 
+    /// When the meeting started, from its front matter; nil if missing or unreadable.
+    public static func start(of url: URL) -> Date? {
+        field("start", of: url).flatMap { ISO8601DateFormatter().date(from: $0.trimmingCharacters(in: .whitespaces)) }
+    }
+
     /// A front-matter field's value as written; nil if the file or the field is missing.
     public static func field(_ key: String, of url: URL) -> String? {
         guard let text = try? String(contentsOf: url, encoding: .utf8), let (header, _) = split(text) else { return nil }

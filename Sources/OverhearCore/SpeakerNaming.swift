@@ -12,6 +12,22 @@ public enum SpeakerNaming {
         label.range(of: #"^Speaker \d+$"#, options: .regularExpression) != nil
     }
 
+    /// A calendar attendee's name as people say it: "Berg, Anna" becomes "Anna Berg".
+    public static func displayName(_ raw: String) -> String {
+        let parts = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let name = parts.count == 2 && !parts[0].isEmpty && !parts[1].isEmpty ? "\(parts[1]) \(parts[0])" : raw
+        return name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Names to offer for a voice: the meeting's attendees first, then the library's voices,
+    /// without my own name, names already typed for another voice, and names that can't be used.
+    public static func suggestions(attendees: [String], library: [String], myName: String, typed: [String]) -> [String] {
+        var seen = Set(([myName] + typed).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        return (attendees.map(displayName) + library).filter {
+            VoiceLibrary.isValidName($0) && seen.insert($0.lowercased()).inserted
+        }
+    }
+
     /// Transcripts in `outputFolder` that have voices to name, newest first.
     public static func meetings(outputFolder: URL, voicesFolder: URL = VoiceLibrary.meetingsFolder) -> [URL] {
         let fm = FileManager.default

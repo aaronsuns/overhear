@@ -171,3 +171,47 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
         me: [w(0.2, "Hey")], others: [w(1, "one")], turns: [turn(0, 2, "A")], myName: "Aaron", known: ["A": "Aaron"])
     #expect(r.lines.map(\.speaker) == ["Aaron", "Speaker 1"])
 }
+
+@Test func uncoveredStretchesAreWordsWithoutATurn() {
+    let words = [
+        w(1, "Covered"),                                  // inside A
+        w(10, "How"), w(10.4, "are"), w(10.8, "you"), w(11.2, "doing", 0.5),   // 10–11.7: 1.7 s, no turn
+        w(20, "Hi"),                                      // alone, 0.3 s: too short
+        w(30, "One"), w(31.0, "two"),                     // 0.7 s gap: two stretches, each too short
+    ]
+    let s = FinalTranscript.uncoveredStretches(words, turns: [turn(0.5, 2, "A")])
+    #expect(s.count == 1)
+    #expect(abs(s[0].lowerBound - 10) < 0.001 && abs(s[0].upperBound - 11.7) < 0.001)
+}
+
+@Test func uncoveredStretchStartsAfterTheLastCoveredWord() {
+    // "end" overlaps the turn, so it belongs to it; the words after it form the stretch.
+    let words = [w(1.9, "end", 0.3), w(2.3, "of"), w(2.7, "the"), w(3.1, "long"), w(3.5, "sentence", 0.5)]
+    let s = FinalTranscript.uncoveredStretches(words, turns: [turn(0.5, 2, "A")])
+    #expect(s.count == 1)
+    #expect(abs(s[0].lowerBound - 2.3) < 0.001 && abs(s[0].upperBound - 4.0) < 0.001)
+}
+
+@Test func speakerChangeMovesBackToThePauseBeforeIt() {
+    // B's turn starts late: "Great," is B's, after A's sentence and a pause.
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "the"), w(1.4, "PRs."), w(2.6, "Great,"), w(3.0, "great."), w(3.4, "I"), w(3.8, "merged")],
+        turns: [turn(0.9, 2.9, "A"), turn(2.95, 4.2, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["the PRs.", "Great, great. I merged"])
+}
+
+@Test func speakerChangeMovesForwardToTheSentenceEnd() {
+    // A's last word "it?" spills into B's turn; the pause after it is the real change.
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "how"), w(1.4, "do"), w(1.8, "you"), w(2.2, "do"), w(2.55, "it?"), w(3.4, "I"), w(3.8, "use")],
+        turns: [turn(0.9, 2.5, "A"), turn(2.5, 4.2, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["how do you do it?", "I use"])
+}
+
+@Test func speakerChangeWithoutABetterBreakStays() {
+    // Even gaps, no sentence end nearby: the diarizer's change stands.
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "a"), w(1.4, "b"), w(1.8, "c"), w(2.2, "d"), w(2.6, "e"), w(3.0, "f")],
+        turns: [turn(0.9, 2.0, "A"), turn(2.0, 3.4, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["a b c", "d e f"])
+}

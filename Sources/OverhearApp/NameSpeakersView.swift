@@ -12,6 +12,7 @@ public struct NameSpeakersView: View {
     @State private var selected: URL?
     @State private var rows: [Row] = []
     @State private var message: (text: String, ok: Bool)?
+    @State private var attendees: [String] = []
 
     struct Row: Identifiable {
         let id: String            // the label in the transcript now
@@ -76,7 +77,20 @@ public struct NameSpeakersView: View {
                 ForEach(Array(row.wrappedValue.samples.enumerated()), id: \.offset) { _, l in
                     Text("“\(l.text)”").italic().foregroundStyle(.secondary).lineLimit(2)
                 }
-                TextField("Name", text: row.name).textFieldStyle(.roundedBorder).onSubmit(save)
+                HStack(spacing: 6) {
+                    TextField("Name", text: row.name).textFieldStyle(.roundedBorder).onSubmit(save)
+                    let offered = suggestions(for: row.wrappedValue.id)
+                    if !offered.isEmpty {
+                        Menu {
+                            ForEach(offered, id: \.self) { name in Button(name) { row.wrappedValue.name = name } }
+                        } label: {
+                            Image(systemName: "person.crop.circle.badge.plus")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Pick from the meeting's attendees and the voices overhear knows")
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -98,6 +112,7 @@ public struct NameSpeakersView: View {
         message = nil
         guard let url = selected else { rows = []; return }
         let lines = MeetingFile.lines(of: url)
+        attendees = MeetingFile.start(of: url).map(CalendarTitle.attendees(at:)) ?? []
         rows = SpeakerNaming.labels(transcript: url).map {
             Row(id: $0, samples: SpeakerNaming.samples(for: $0, in: lines), name: SpeakerNaming.isPlaceholder($0) ? "" : $0)
         }
@@ -116,6 +131,13 @@ public struct NameSpeakersView: View {
         } catch {
             message = ("Couldn't save: \(error.localizedDescription)", false)
         }
+    }
+
+    /// Names to offer for one voice: attendees, then known voices, minus names typed elsewhere.
+    private func suggestions(for id: String) -> [String] {
+        SpeakerNaming.suggestions(attendees: attendees, library: model.voiceLibrary.voices.map(\.name),
+                                  myName: model.settings.myName,
+                                  typed: rows.filter { $0.id != id }.map(\.name))
     }
 
     /// The others track of the selected meeting, if its audio is still kept.

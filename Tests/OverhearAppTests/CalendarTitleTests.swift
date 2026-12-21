@@ -37,3 +37,10 @@ private func ev(_ title: String, _ startMin: Double, _ endMin: Double, allDay: B
     // A "free" focus block, or an invitation turned down, is not the meeting being joined.
     #expect(CalendarTitle.pick([ev("Focus time", -1, 60, busy: false), ev("Sync", -30, 30)], now: now) == "Sync")
 }
+
+@Test func attendeesComeFromTheEventInProgress() {
+    var sync = ev("Weekly sync", -5, 25)
+    sync.attendees = ["Anna Berg", "Bo Ek"]
+    let e = CalendarTitle.pickEvent([ev("Lunch", -120, -60), sync], now: now)
+    #expect(e?.attendees == ["Anna Berg", "Bo Ek"])
+}
