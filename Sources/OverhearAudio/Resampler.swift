@@ -4,7 +4,8 @@ import AVFoundation
 /// Keeps converter state between calls so a continuous stream stays continuous; the
 /// converter holds back about 60 ms, which `flush()` releases at the end of a stream.
 public final class Resampler: @unchecked Sendable {
-    public static let format = AVAudioFormat(
+    // AVAudioFormat is immutable, but SDKs before macOS 26 don't mark it Sendable.
+    nonisolated(unsafe) public static let format = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
 
     private var converter: AVAudioConverter?
