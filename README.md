@@ -148,7 +148,7 @@ permissions again. The version is shown at the bottom of the menu.
 
 ### Build it yourself
 
-Needs the Swift 6 toolchain: Xcode, or the Command Line Tools (`xcode-select --install`).
+Needs Swift 6.2 or later: Xcode 26, or its Command Line Tools (`xcode-select --install`).
 
 ```
 git clone https://github.com/aaronsuns/overhear.git
