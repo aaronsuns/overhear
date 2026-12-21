@@ -17,6 +17,7 @@ hand to an AI later.
 
 **[Download the latest version](https://github.com/aaronsuns/overhear/releases/latest)** (macOS 14.4 or
 later, Apple silicon). It is free; see [Install](#install) for the one extra click macOS asks for.
+Website and guides: [overhear.zexa.se](https://overhear.zexa.se).
 
 <p align="center"><img src="docs/images/live-transcript.png" width="760" alt="The live transcript window, with each speaker's lines under their name"></p>
 
@@ -95,8 +96,9 @@ transcribes it again with a more accurate model (Parakeet TDT v3) and tells the 
 apart, then rewrites the file with `Speaker 1`, `Speaker 2`… This takes a minute or so, runs on
 the Mac in the background, and waits if another meeting starts. `status` is `live` while
 recording, `processing` during that pass and `final` after it. If the pass fails, the live
-transcript stays and the file says why (`final_pass_error:`). A recording also stops by itself
-after 15 minutes without speech or after 4 hours; the file then says why (`stopped:`).
+transcript stays and the file says why (`final_pass_error:`). A recording you started by hand
+also stops by itself after 3 minutes without speech (Settings), and any recording after 4 hours;
+the file then says why (`stopped:`).
 
 ### Naming the speakers
 
@@ -188,6 +190,12 @@ audio goes through the same models as a real meeting, and the result is scored a
 It fails when a score is past `Tests/Quality/limits.json`, and writes the scores to
 `.build/quality-report.json`. The first run downloads the models; after that it takes under a
 minute. Use voices that sound clearly different: the diarizer can merge similar ones.
+
+### Website
+
+`site/` is [overhear.zexa.se](https://overhear.zexa.se), a static site on Cloudflare Workers.
+Edit the text in `site/pages.py`, run `python3 site/pages.py` to regenerate `site/public`, and
+deploy with `cd site && npx wrangler@4 deploy`.
 
 ### CI and releases
 

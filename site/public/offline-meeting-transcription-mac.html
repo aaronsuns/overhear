@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private, offline meeting transcription on Mac with local AI models</title>
+<meta name="description" content="Meeting transcripts that never leave your Mac: on-device speech models on Apple silicon, no account, no cloud service, no API key.">
+<link rel="canonical" href="https://overhear.zexa.se/offline-meeting-transcription-mac">
+<meta name="theme-color" content="#5b5bf0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="overhear">
+<meta property="og:title" content="Private, offline meeting transcription on Mac with local AI models">
+<meta property="og:description" content="Meeting transcripts that never leave your Mac: on-device speech models on Apple silicon, no account, no cloud service, no API key.">
+<meta property="og:url" content="https://overhear.zexa.se/offline-meeting-transcription-mac">
+<meta property="og:image" content="https://overhear.zexa.se/img/live-transcript.png">
+<meta property="og:image:alt" content="overhear's live transcript window, each speaker's lines under their name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  {
+   "@type": "ListItem",
+   "position": 1,
+   "name": "overhear",
+   "item": "https://overhear.zexa.se/"
+  },
+  {
+   "@type": "ListItem",
+   "position": 2,
+   "name": "Offline transcription with local AI",
+   "item": "https://overhear.zexa.se/offline-meeting-transcription-mac"
+  }
+ ]
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "Article",
+ "headline": "Private, offline meeting transcription on Mac with local AI models",
+ "description": "Meeting transcripts that never leave your Mac: on-device speech models on Apple silicon, no account, no cloud service, no API key.",
+ "dateModified": "2026-12-21",
+ "author": {
+  "@type": "Person",
+  "name": "Aaron Sun"
+ },
+ "publisher": {
+  "@type": "Organization",
+  "name": "Zexa",
+  "url": "https://zexa.se"
+ },
+ "mainEntityOfPage": "https://overhear.zexa.se/offline-meeting-transcription-mac",
+ "image": "https://overhear.zexa.se/img/live-transcript.png"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Does overhear work offline?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes, after the speech models have been downloaded once (about 2.5 GB). Transcription itself never needs the internet."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does overhear send my audio anywhere?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. Audio, transcripts and voices stay on your Mac. There is no server."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which Macs can run it?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Apple silicon Macs with macOS 14.4 or later. An M1 with 8 GB of memory is the minimum."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it use a local LLM?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. It uses speech recognition and speaker models, not a language model. The transcripts are plain Markdown, so you can summarise them with any local or cloud LLM yourself."
+   }
+  }
+ ]
+}
+</script>
+<script src="/r.js" defer></script>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <a class="brand" href="/"><img src="/img/icon-64.png" alt="" width="28" height="28">overhear</a>
+  <nav><a href="/#guides">Guides</a><a href="/#faq">FAQ</a><a href="https://github.com/aaronsuns/overhear">GitHub</a></nav>
+</div></div>
+<main>
+<p class="crumbs"><a href="/">overhear</a> / Offline transcription with local AI</p>
+<h1>Private, offline meeting transcription on Mac with local AI models</h1>
+<p class="lead">Most meeting transcription services upload your audio to a server. overhear does all of it on your Mac, with open speech models that run on the Apple Neural Engine.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+<h2>What runs on your Mac</h2>
+<table><tr><th>Job</th><th>Model</th></tr><tr><td>Live transcript during the meeting</td><td>NVIDIA Nemotron streaming ASR 0.6B</td></tr><tr><td>More accurate transcript after the meeting</td><td>NVIDIA Parakeet TDT 0.6B v3</td></tr><tr><td>Who is speaking, live</td><td>NVIDIA Streaming Sortformer</td></tr><tr><td>Who is speaking, after the meeting</td><td>pyannote community-1 speaker diarization</td></tr></table><p>They run through <a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a> as Core ML models. They are downloaded once, about 2.5 GB, the first time you record. After that overhear works without an internet connection.</p>
+<h2>What it doesn't do</h2>
+<ul><li>No account, no sign-in, no subscription.</li><li>No cloud speech service and no API key.</li><li>No large language model: it transcribes, it doesn't summarise. The Markdown files are easy to hand to an AI of your choice later, local or not.</li></ul>
+<h2>Where your data goes</h2>
+<p>Transcripts go to a folder you choose, as one Markdown file per meeting. The audio is kept compressed for 30 days in a separate folder, so a meeting can be transcribed again with a better model, then deleted. Voices you name are stored as numbers that describe how a person sounds, not as audio, and only on your Mac.</p>
+<h2>Languages</h2>
+<p>English, Swedish and 23 other European languages, detected automatically.</p>
+<h2>How accurate is it?</h2>
+<p>Every change to the speech code is checked by an automated test: scripted meetings are spoken with the Mac's own voices and transcribed, and the result is compared word by word. On those meetings the after-meeting transcript gets about 98% of the words right. Real meetings with cross-talk, accents and bad microphones do worse; headphones help.</p>
+<h2>Frequently asked questions</h2>
+<h3>Does overhear work offline?</h3>
+<p>Yes, after the speech models have been downloaded once (about 2.5 GB). Transcription itself never needs the internet.</p>
+<h3>Does overhear send my audio anywhere?</h3>
+<p>No. Audio, transcripts and voices stay on your Mac. There is no server.</p>
+<h3>Which Macs can run it?</h3>
+<p>Apple silicon Macs with macOS 14.4 or later. An M1 with 8 GB of memory is the minimum.</p>
+<h3>Does it use a local LLM?</h3>
+<p>No. It uses speech recognition and speaker models, not a language model. The transcripts are plain Markdown, so you can summarise them with any local or cloud LLM yourself.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+</main>
+<footer>
+  <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="https://github.com/aaronsuns/overhear">Source code</a> ·
+  <a href="https://github.com/aaronsuns/overhear/issues">Questions and bug reports</a> · <a href="https://github.com/aaronsuns/overhear/releases">All releases</a></p>
+  <p>Guides: <a href="/teams-meeting-transcription-mac">Transcribe Teams meetings on Mac</a> · <a href="/offline-meeting-transcription-mac">Offline transcription with local AI</a> · <a href="/meeting-speaker-identification">Who said what</a> · <a href="/install-overhear-mac">Install overhear</a></p>
+  <p>Made by <a href="https://zexa.se">Zexa</a>. Microsoft Teams is a trademark of Microsoft; overhear is not affiliated with Microsoft.</p>
+</footer>
+</body>
+</html>

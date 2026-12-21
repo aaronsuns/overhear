@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who said what: speaker names in your meeting transcripts</title>
+<meta name="description" content="overhear tells the voices in a meeting apart and learns their names, so transcripts say who spoke, live and after the meeting.">
+<link rel="canonical" href="https://overhear.zexa.se/meeting-speaker-identification">
+<meta name="theme-color" content="#5b5bf0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="overhear">
+<meta property="og:title" content="Who said what: speaker names in your meeting transcripts">
+<meta property="og:description" content="overhear tells the voices in a meeting apart and learns their names, so transcripts say who spoke, live and after the meeting.">
+<meta property="og:url" content="https://overhear.zexa.se/meeting-speaker-identification">
+<meta property="og:image" content="https://overhear.zexa.se/img/live-transcript.png">
+<meta property="og:image:alt" content="overhear's live transcript window, each speaker's lines under their name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  {
+   "@type": "ListItem",
+   "position": 1,
+   "name": "overhear",
+   "item": "https://overhear.zexa.se/"
+  },
+  {
+   "@type": "ListItem",
+   "position": 2,
+   "name": "Who said what",
+   "item": "https://overhear.zexa.se/meeting-speaker-identification"
+  }
+ ]
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "Article",
+ "headline": "Who said what: speaker names in your meeting transcripts",
+ "description": "overhear tells the voices in a meeting apart and learns their names, so transcripts say who spoke, live and after the meeting.",
+ "dateModified": "2026-12-21",
+ "author": {
+  "@type": "Person",
+  "name": "Aaron Sun"
+ },
+ "publisher": {
+  "@type": "Organization",
+  "name": "Zexa",
+  "url": "https://zexa.se"
+ },
+ "mainEntityOfPage": "https://overhear.zexa.se/meeting-speaker-identification",
+ "image": "https://overhear.zexa.se/img/live-transcript.png"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "How does overhear know who is speaking?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "It turns a few seconds of each voice into a voiceprint, 256 numbers that describe how the person sounds, and compares voices by those numbers."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Are voice recordings stored?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Named voices are stored only as those numbers, on your Mac. Meeting audio is kept compressed for 30 days so you can listen while naming, then deleted."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How many speakers can it tell apart?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Up to four at a time live; after the meeting there is no fixed limit, though more voices means more mistakes."
+   }
+  }
+ ]
+}
+</script>
+<script src="/r.js" defer></script>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <a class="brand" href="/"><img src="/img/icon-64.png" alt="" width="28" height="28">overhear</a>
+  <nav><a href="/#guides">Guides</a><a href="/#faq">FAQ</a><a href="https://github.com/aaronsuns/overhear">GitHub</a></nav>
+</div></div>
+<main>
+<p class="crumbs"><a href="/">overhear</a> / Who said what</p>
+<h1>Who said what: speaker names in your meeting transcripts</h1>
+<p class="lead">A transcript without names is hard to use. overhear separates the voices in each meeting and, once you have named a voice, recognises it in later meetings by itself.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+<h2>Live, during the meeting</h2>
+<p>Your own lines come from your microphone and carry your name. The other side's lines are labelled Speaker 1, Speaker 2… as the meeting goes, up to four voices at a time, or with the name of a voice you have named before.</p>
+<h2>After the meeting</h2>
+<p>When the meeting ends overhear transcribes it again with a more accurate model, separates the voices again, and rewrites the file. This takes a minute or so in the background.</p>
+<h2>Name a voice once</h2>
+<p>Open <strong>Name speakers…</strong> from the menu, pick the meeting, and type the names of the voices you recognise. Each voice shows a few things it said and can be played back. The transcript is rewritten with the names, and the voices are remembered for next time.</p><p><img class="shot" src="/img/name-speakers.png" alt="The Name speakers window: one card per voice, with a quote and a name field" width="1800" height="1280" loading="lazy"></p>
+<h2>Using your calendar</h2>
+<p>With <strong>Use the calendar event</strong> on, the file is named after the meeting in your calendar and the Name speakers window offers the invitees as names.</p>
+<h2>Limits</h2>
+<p>Similar voices can be merged into one, and one person can be split into two; give both the same name. Short replies such as "good idea" are the hardest to place.</p>
+<h2>Frequently asked questions</h2>
+<h3>How does overhear know who is speaking?</h3>
+<p>It turns a few seconds of each voice into a voiceprint, 256 numbers that describe how the person sounds, and compares voices by those numbers.</p>
+<h3>Are voice recordings stored?</h3>
+<p>Named voices are stored only as those numbers, on your Mac. Meeting audio is kept compressed for 30 days so you can listen while naming, then deleted.</p>
+<h3>How many speakers can it tell apart?</h3>
+<p>Up to four at a time live; after the meeting there is no fixed limit, though more voices means more mistakes.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+</main>
+<footer>
+  <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="https://github.com/aaronsuns/overhear">Source code</a> ·
+  <a href="https://github.com/aaronsuns/overhear/issues">Questions and bug reports</a> · <a href="https://github.com/aaronsuns/overhear/releases">All releases</a></p>
+  <p>Guides: <a href="/teams-meeting-transcription-mac">Transcribe Teams meetings on Mac</a> · <a href="/offline-meeting-transcription-mac">Offline transcription with local AI</a> · <a href="/meeting-speaker-identification">Who said what</a> · <a href="/install-overhear-mac">Install overhear</a></p>
+  <p>Made by <a href="https://zexa.se">Zexa</a>. Microsoft Teams is a trademark of Microsoft; overhear is not affiliated with Microsoft.</p>
+</footer>
+</body>
+</html>

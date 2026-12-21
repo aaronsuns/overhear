@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install overhear on your Mac: download or build it yourself</title>
+<meta name="description" content="Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn&#x27;t notarized, or build it from source.">
+<link rel="canonical" href="https://overhear.zexa.se/install-overhear-mac">
+<meta name="theme-color" content="#5b5bf0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="overhear">
+<meta property="og:title" content="Install overhear on your Mac: download or build it yourself">
+<meta property="og:description" content="Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn&#x27;t notarized, or build it from source.">
+<meta property="og:url" content="https://overhear.zexa.se/install-overhear-mac">
+<meta property="og:image" content="https://overhear.zexa.se/img/live-transcript.png">
+<meta property="og:image:alt" content="overhear's live transcript window, each speaker's lines under their name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  {
+   "@type": "ListItem",
+   "position": 1,
+   "name": "overhear",
+   "item": "https://overhear.zexa.se/"
+  },
+  {
+   "@type": "ListItem",
+   "position": 2,
+   "name": "Install overhear",
+   "item": "https://overhear.zexa.se/install-overhear-mac"
+  }
+ ]
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "Article",
+ "headline": "Install overhear on your Mac: download or build it yourself",
+ "description": "Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn't notarized, or build it from source.",
+ "dateModified": "2026-12-21",
+ "author": {
+  "@type": "Person",
+  "name": "Aaron Sun"
+ },
+ "publisher": {
+  "@type": "Organization",
+  "name": "Zexa",
+  "url": "https://zexa.se"
+ },
+ "mainEntityOfPage": "https://overhear.zexa.se/install-overhear-mac",
+ "image": "https://overhear.zexa.se/img/live-transcript.png"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Why does macOS say it can't verify overhear?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The app is signed but not notarized by Apple, which needs a paid developer account. Use Open Anyway in Privacy & Security once, or build it yourself."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why does it ask for permissions again after an update?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Downloaded builds are signed ad hoc, so macOS treats each version as a new app. Allow them again; it asks at launch, not during a meeting."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it run on Intel Macs?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. The speech models need Apple silicon."
+   }
+  }
+ ]
+}
+</script>
+<script src="/r.js" defer></script>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <a class="brand" href="/"><img src="/img/icon-64.png" alt="" width="28" height="28">overhear</a>
+  <nav><a href="/#guides">Guides</a><a href="/#faq">FAQ</a><a href="https://github.com/aaronsuns/overhear">GitHub</a></nav>
+</div></div>
+<main>
+<p class="crumbs"><a href="/">overhear</a> / Install overhear</p>
+<h1>Install overhear on your Mac: download or build it yourself</h1>
+<p class="lead">overhear is free and open source. It isn't notarized by Apple, which needs a paid developer account, so macOS asks you to confirm it once.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+<h2>Download it</h2>
+<ol><li>Download <code>overhear-0.1.0.dmg</code> from the <a href="https://github.com/aaronsuns/overhear/releases/latest">latest release</a>, open it and drag overhear into Applications.</li><li>Double-click overhear in Applications. macOS says it could not verify the app; click <strong>Done</strong>.</li><li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to "overhear was blocked", click <strong>Open Anyway</strong> and confirm with your password. You do this once.</li></ol><p>Or in Terminal: <code>xattr -dr com.apple.quarantine /Applications/overhear.app</code>, then open it normally. Do this only for a build you trust.</p>
+<h2>First launch</h2>
+<p>overhear appears in the menu bar and asks for the <strong>microphone</strong>, <strong>system audio recording</strong> and, optionally, <strong>notifications</strong> and <strong>calendars</strong>. The speech models download the first time it records.</p><p><img class="shot" src="/img/menu.png" alt="overhear&#x27;s menu while a meeting is recorded" width="300" height="290" loading="lazy"></p>
+<h2>Build it yourself</h2>
+<p>Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools). An app you build on your own Mac opens without the warning.</p><pre><code>git clone https://github.com/aaronsuns/overhear.git
+cd overhear
+scripts/make-signing-identity.sh   # optional, keeps permissions across rebuilds
+scripts/build-app.sh
+open dist/overhear.app</code></pre>
+<h2>Uninstall</h2>
+<p>Quit overhear from its menu, move it to the Trash, and delete <code>~/Library/Application Support/overhear</code> (models, audio and voices). Your transcripts stay in the folder you chose.</p>
+<h2>Frequently asked questions</h2>
+<h3>Why does macOS say it can&#x27;t verify overhear?</h3>
+<p>The app is signed but not notarized by Apple, which needs a paid developer account. Use Open Anyway in Privacy &amp; Security once, or build it yourself.</p>
+<h3>Why does it ask for permissions again after an update?</h3>
+<p>Downloaded builds are signed ad hoc, so macOS treats each version as a new app. Allow them again; it asks at launch, not during a meeting.</p>
+<h3>Does it run on Intel Macs?</h3>
+<p>No. The speech models need Apple silicon.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+</main>
+<footer>
+  <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="https://github.com/aaronsuns/overhear">Source code</a> ·
+  <a href="https://github.com/aaronsuns/overhear/issues">Questions and bug reports</a> · <a href="https://github.com/aaronsuns/overhear/releases">All releases</a></p>
+  <p>Guides: <a href="/teams-meeting-transcription-mac">Transcribe Teams meetings on Mac</a> · <a href="/offline-meeting-transcription-mac">Offline transcription with local AI</a> · <a href="/meeting-speaker-identification">Who said what</a> · <a href="/install-overhear-mac">Install overhear</a></p>
+  <p>Made by <a href="https://zexa.se">Zexa</a>. Microsoft Teams is a trademark of Microsoft; overhear is not affiliated with Microsoft.</p>
+</footer>
+</body>
+</html>

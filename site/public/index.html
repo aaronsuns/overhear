@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>overhear: free Teams meeting transcription on your Mac, offline</title>
+<meta name="description" content="Free, open-source Mac app that transcribes Microsoft Teams meetings live, even when transcription is off. On-device AI; nothing leaves your Mac.">
+<link rel="canonical" href="https://overhear.zexa.se/">
+<meta name="theme-color" content="#5b5bf0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="overhear">
+<meta property="og:title" content="overhear: free Teams meeting transcription on your Mac, offline">
+<meta property="og:description" content="Free, open-source Mac app that transcribes Microsoft Teams meetings live, even when transcription is off. On-device AI; nothing leaves your Mac.">
+<meta property="og:url" content="https://overhear.zexa.se/">
+<meta property="og:image" content="https://overhear.zexa.se/img/live-transcript.png">
+<meta property="og:image:alt" content="overhear's live transcript window, each speaker's lines under their name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "overhear",
+ "description": "A free, open-source macOS menu bar app that transcribes Microsoft Teams meetings in real time on your Mac, even when meeting transcription is turned off. On-device speech models; nothing leaves the Mac.",
+ "url": "https://overhear.zexa.se/",
+ "image": "https://overhear.zexa.se/img/icon-512.png",
+ "screenshot": "https://overhear.zexa.se/img/live-transcript.png",
+ "applicationCategory": "BusinessApplication",
+ "operatingSystem": "macOS 14.4 or later",
+ "downloadUrl": "https://github.com/aaronsuns/overhear/releases/latest",
+ "softwareVersion": "0.1.0",
+ "license": "https://www.apache.org/licenses/LICENSE-2.0",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "keywords": "Teams meeting transcription, meeting transcript Mac, offline transcription, local AI, speech to text, speaker diarization",
+ "author": {
+  "@type": "Person",
+  "name": "Aaron Sun"
+ },
+ "publisher": {
+  "@type": "Organization",
+  "name": "Zexa",
+  "url": "https://zexa.se"
+ }
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Is overhear free?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. It is free and open source under the Apache 2.0 licence, with no account and no subscription."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can it transcribe a Teams meeting when transcription is turned off?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. It transcribes what your Mac plays and records, whatever the meeting's own setting is, and no bot joins the call. Tell the others that you are transcribing."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does anything leave my Mac?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. Speech recognition runs on the Mac. Audio, transcripts and voices stay there."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which languages does it understand?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "English, Swedish and 23 other European languages, detected automatically."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What do I get after a meeting?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "A Markdown file per meeting with a timestamp and a speaker on every line, ready to read, search or hand to an AI."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which Macs does it run on?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Apple silicon Macs with macOS 14.4 or later. An M1 with 8 GB of memory is the minimum."
+   }
+  }
+ ]
+}
+</script>
+<script src="/r.js" defer></script>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <a class="brand" href="/"><img src="/img/icon-64.png" alt="" width="28" height="28">overhear</a>
+  <nav><a href="/#guides">Guides</a><a href="/#faq">FAQ</a><a href="https://github.com/aaronsuns/overhear">GitHub</a></nav>
+</div></div>
+<header class="hero">
+  <img class="icon" src="/img/icon-128.png" alt="The overhear icon: a speech bubble with sound waves" width="96" height="96">
+  <h1>Meeting transcripts on your Mac,<br>even when Teams transcription is off</h1>
+  <p class="lead">overhear is a free menu bar app that writes a live transcript of your Microsoft Teams meetings, with who said what, using speech models that run on your Mac. No bot joins the call and nothing is uploaded.</p>
+  <div class="ctas"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download for Mac <small>free · v0.1.0</small></a>
+  <a class="ghost" href="https://github.com/aaronsuns/overhear">View on GitHub</a></div>
+  <p class="small">macOS 14.4 or later, Apple silicon (M1 or newer). Open source, Apache 2.0.</p>
+</header>
+<main>
+<p><img class="shot" src="/img/live-transcript.png" alt="overhear&#x27;s live transcript window during a meeting, each speaker&#x27;s lines under their name" width="1520" height="690" loading="lazy"></p>
+<section class="grid">
+<div class="f"><h3>Works when Teams transcription is off</h3><p>It listens on your Mac, so the meeting&#x27;s own settings don&#x27;t matter, and no bot joins the call.</p></div>
+<div class="f"><h3>Starts and stops by itself</h3><p>Recording begins when your Teams call does and ends when it ends. One click skips a meeting.</p></div>
+<div class="f"><h3>Live window</h3><p>Lines appear within a couple of seconds, grouped by speaker, while the meeting runs.</p></div>
+<div class="f"><h3>Knows who spoke</h3><p>Voices are told apart, and a voice you name once is recognised in later meetings.</p></div>
+<div class="f"><h3>Stays on your Mac</h3><p>On-device speech models. No account, no cloud, no API key, works offline.</p></div>
+<div class="f"><h3>Plain Markdown</h3><p>One file per meeting, with timestamps and speakers, ready to search or give to an AI.</p></div>
+</section>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><strong>Join your meeting as usual.</strong> overhear notices Teams using the microphone and starts recording two tracks: you, from your microphone, and everyone else, from Teams' sound.</li>
+<li><strong>Read along live.</strong> On-device models turn speech into text within a couple of seconds and label each line with its speaker.</li>
+<li><strong>Get the final transcript.</strong> After the call a more accurate model goes over the whole meeting and saves a Markdown file with names.</li>
+</ol>
+
+<div class="two">
+<p><img class="shot" src="/img/name-speakers.png" alt="Name speakers: type a name once and overhear recognises that voice next time" width="1800" height="1280" loading="lazy"></p>
+<p><img class="shot" src="/img/settings.png" alt="Settings, with the voices overhear knows" width="1800" height="1120" loading="lazy"></p>
+</div>
+<p class="caption">The names in these screenshots are made up; the voices are the Mac's own.</p>
+
+<h2>Before you use it</h2>
+<ul>
+<li><strong>Tell people.</strong> Recording a conversation may need the others' consent where you live or work. overhear doesn't announce itself.</li>
+<li><strong>Muting doesn't stop it.</strong> Your microphone is recorded even while you are muted in Teams.</li>
+<li><strong>Use headphones</strong> for the cleanest transcript.</li>
+</ul>
+
+<h2 id="guides">Guides</h2>
+<ul class="guides">
+<li><a href="/teams-meeting-transcription-mac">Transcribe Teams meetings on Mac</a></li>
+<li><a href="/offline-meeting-transcription-mac">Offline transcription with local AI</a></li>
+<li><a href="/meeting-speaker-identification">Who said what</a></li>
+<li><a href="/install-overhear-mac">Install overhear</a></li>
+</ul>
+
+<h2 id="faq">Frequently asked questions</h2>
+<h3>Is overhear free?</h3>
+<p>Yes. It is free and open source under the Apache 2.0 licence, with no account and no subscription.</p>
+<h3>Can it transcribe a Teams meeting when transcription is turned off?</h3>
+<p>Yes. It transcribes what your Mac plays and records, whatever the meeting&#x27;s own setting is, and no bot joins the call. Tell the others that you are transcribing.</p>
+<h3>Does anything leave my Mac?</h3>
+<p>No. Speech recognition runs on the Mac. Audio, transcripts and voices stay there.</p>
+<h3>Which languages does it understand?</h3>
+<p>English, Swedish and 23 other European languages, detected automatically.</p>
+<h3>What do I get after a meeting?</h3>
+<p>A Markdown file per meeting with a timestamp and a speaker on every line, ready to read, search or hand to an AI.</p>
+<h3>Which Macs does it run on?</h3>
+<p>Apple silicon Macs with macOS 14.4 or later. An M1 with 8 GB of memory is the minimum.</p>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+</main>
+<footer>
+  <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="https://github.com/aaronsuns/overhear">Source code</a> ·
+  <a href="https://github.com/aaronsuns/overhear/issues">Questions and bug reports</a> · <a href="https://github.com/aaronsuns/overhear/releases">All releases</a></p>
+  <p>Guides: <a href="/teams-meeting-transcription-mac">Transcribe Teams meetings on Mac</a> · <a href="/offline-meeting-transcription-mac">Offline transcription with local AI</a> · <a href="/meeting-speaker-identification">Who said what</a> · <a href="/install-overhear-mac">Install overhear</a></p>
+  <p>Made by <a href="https://zexa.se">Zexa</a>. Microsoft Teams is a trademark of Microsoft; overhear is not affiliated with Microsoft.</p>
+</footer>
+</body>
+</html>
