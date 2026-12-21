@@ -10,8 +10,8 @@ private func tmpDir() -> URL {
 }
 
 /// A transcript with `status: processing` and one live line, plus its two audio files.
-private func meeting(in dir: URL, audio: Bool = true) throws -> URL {
-    let info = MeetingInfo(title: "Sync", start: Date(), end: Date(), app: "Teams", languages: [], attendees: [],
+private func meeting(in dir: URL, audio: Bool = true, title: String = "Sync") throws -> URL {
+    let info = MeetingInfo(title: title, start: Date(), end: Date(), app: "Teams", languages: [], attendees: [],
                            speakers: ["Me", "Others"], model: "live", version: "t", status: .processing)
     let url = dir.appendingPathComponent("2026-12-19-1000-sync.md")
     try MarkdownWriter(url: url, info: info).finish(info: info, lines: [TranscriptLine(start: 1, speaker: "Others", text: "live")])
@@ -35,6 +35,7 @@ private final class Calls: @unchecked Sendable {
 private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainActor () -> Bool = { false },
                    calls: Calls = Calls(),
                    voices: [String: [Float]] = [:],
+                   event: MeetingEvent? = nil, renamed: Renames = Renames(),
                    result: @escaping @Sendable () throws -> ([TranscriptLine], [String]) = {
                        ([TranscriptLine(start: 2, speaker: "Speaker 1", text: "final")], ["Me", "Speaker 1"])
                    }) -> FinalPassQueue {
@@ -51,7 +52,14 @@ private func queue(_ dir: URL, keepDays: Int = 30, recording: @escaping @MainAct
             return FinalResult(lines: r.0, speakers: r.1, voices: voices)
         },
         voicesFolder: dir.appendingPathComponent("voices"),
-        pollSeconds: 0.05)
+        pollSeconds: 0.05,
+        event: { date in renamed.asked = date; return event },
+        onRenamed: { renamed.all.append($0) })
+}
+
+@MainActor private final class Renames {
+    var all: [[String: String]] = []
+    var asked: Date?
 }
 
 private func text(_ u: URL) throws -> String { try String(contentsOf: u, encoding: .utf8) }
@@ -315,4 +323,54 @@ private func slowQueue(_ dir: URL, slow: Slow, recording: @escaping @MainActor (
     q.enqueue(md)
     await q.idle()
     #expect(!FileManager.default.fileExists(atPath: stale.path))
+}
+
+
+@MainActor @Test func placeholderTitleAndEmptyAttendeesComeFromTheCalendar() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir, title: "Meeting")
+    let r = Renames()
+    let q = queue(dir, event: MeetingEvent(title: "Weekly sync", attendees: ["Anna Berg", "Bo Ek"]), renamed: r)
+    q.enqueue(md)
+    await q.idle()
+    #expect(MeetingFile.field("title", of: md) == "\"Weekly sync\"")
+    #expect(MeetingFile.field("attendees", of: md) == "[\"Anna Berg\", \"Bo Ek\"]")
+    #expect(r.asked != nil && abs(r.asked!.timeIntervalSince(MeetingFile.start(of: md)!)) < 1)
+}
+
+@MainActor @Test func aTitleAlreadyGivenIsKept() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let q = queue(dir, event: MeetingEvent(title: "Weekly sync", attendees: ["Anna Berg"]))
+    q.enqueue(md)
+    await q.idle()
+    #expect(MeetingFile.field("title", of: md) == "\"Sync\"")
+    #expect(MeetingFile.field("attendees", of: md) == "[\"Anna Berg\"]")
+}
+
+@MainActor @Test func aFirstNameVoiceGetsTheAttendeesFullName() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir)
+    let r = Renames()
+    let q = queue(dir, voices: ["Anna": [0, 1]], event: MeetingEvent(title: "Sync", attendees: ["Anna Berg"]), renamed: r,
+                  result: { ([TranscriptLine(start: 2, speaker: "Anna", text: "final")], ["Me", "Anna"]) })
+    q.enqueue(md)
+    await q.idle()
+    #expect(try text(md).contains("Anna Berg: final"))
+    #expect(MeetingFile.field("speakers", of: md) == "[\"Me\", \"Anna Berg\"]")
+    #expect(MeetingVoices.load(dir.appendingPathComponent("voices/2026-12-19-1000-sync.json")).map(\.label) == ["Anna Berg"])
+    #expect(r.all == [["Anna": "Anna Berg"]])
+}
+
+@MainActor @Test func withoutAnEventNothingIsAdded() async throws {
+    let dir = tmpDir()
+    let md = try meeting(in: dir, title: "Meeting")
+    let r = Renames()
+    let q = queue(dir, voices: ["Anna": [0, 1]], renamed: r,
+                  result: { ([TranscriptLine(start: 2, speaker: "Anna", text: "final")], ["Me", "Anna"]) })
+    q.enqueue(md)
+    await q.idle()
+    #expect(MeetingFile.field("title", of: md) == "\"Meeting\"")
+    #expect(MeetingFile.field("attendees", of: md) == "[]")
+    #expect(r.all.isEmpty)
 }

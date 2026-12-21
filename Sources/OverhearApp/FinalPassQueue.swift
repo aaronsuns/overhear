@@ -19,12 +19,19 @@ public final class FinalPassQueue: ObservableObject {
     private let process: Process
     private let pollSeconds: Double
     private let voicesFolder: URL
+    private let event: @MainActor (Date) -> MeetingEvent?
+    /// Told which voices the calendar renamed, so the library can follow.
+    public var onRenamed: @MainActor ([String: String]) -> Void
     private var queue: [URL] = []
     private var worker: Task<Void, Never>?
 
     public init(settings: @escaping @MainActor () -> Settings, isRecording: @escaping @MainActor () -> Bool,
-                process: @escaping Process, voicesFolder: URL = VoiceLibrary.meetingsFolder, pollSeconds: Double = 5) {
+                process: @escaping Process, voicesFolder: URL = VoiceLibrary.meetingsFolder, pollSeconds: Double = 5,
+                event: @escaping @MainActor (Date) -> MeetingEvent? = { _ in nil },
+                onRenamed: @escaping @MainActor ([String: String]) -> Void = { _ in }) {
         self.settings = settings
+        self.event = event
+        self.onRenamed = onRenamed
         self.isRecording = isRecording
         self.process = process
         self.pollSeconds = pollSeconds
@@ -75,6 +82,9 @@ public final class FinalPassQueue: ObservableObject {
         worker = nil
     }
 
+    /// The title a meeting gets when no calendar event named it.
+    static let untitled = "Meeting"
+
     /// Marks a file whose pass has started; still there at launch means the pass took the app down.
     static let attemptField = "final_pass_attempts"
 
@@ -114,15 +124,31 @@ public final class FinalPassQueue: ObservableObject {
         watch.cancel()
         guard fm.fileExists(atPath: url.path) else { return }   // discarded meanwhile
 
+        // The calendar event at the meeting's start fills a missing title and attendees, and
+        // turns first names into the attendees' full names.
+        let found = MeetingFile.start(of: url).flatMap(event)
+        var fromCalendar: [String: String] = [:]
+        if let e = found {
+            if MeetingFile.field("title", of: url) == MeetingFile.yamlString(Self.untitled),
+               !e.title.trimmingCharacters(in: .whitespaces).isEmpty {
+                fromCalendar["title"] = MeetingFile.yamlString(e.title)
+            }
+            if MeetingFile.field("attendees", of: url) == "[]", !e.attendees.isEmpty {
+                fromCalendar["attendees"] = MeetingFile.yamlList(e.attendees)
+            }
+        }
+
         switch result {
         case let .success(r) where r.lines.isEmpty:
             // Nothing recognised: keep what the live pass wrote.
-            try? MeetingFile.rewrite(url: url, lines: nil, set: final, remove: [Self.attemptField])
-        case let .success(r):
+            try? MeetingFile.rewrite(url: url, lines: nil, set: final.merging(fromCalendar) { $1 }, remove: [Self.attemptField])
+        case let .success(raw):
+            let (r, renames) = MeetingNames.complete(raw, attendees: found?.attendees ?? [], myName: s.myName)
             try? MeetingFile.rewrite(url: url, lines: r.lines, set: final.merging([
                 "speakers": MeetingFile.yamlList(r.speakers),
                 "model": MeetingFile.yamlString(FinalPass.modelName),
-            ]) { $1 }, remove: [Self.attemptField])
+            ]) { $1 }.merging(fromCalendar) { $1 }, remove: [Self.attemptField])
+            if !renames.isEmpty { onRenamed(renames) }
             // Kept so the speakers can be named afterwards.
             if !r.voices.isEmpty {
                 let voices = r.voices.keys.sorted().map { MeetingVoice(id: $0, label: $0, embedding: r.voices[$0]!) }

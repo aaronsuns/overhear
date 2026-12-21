@@ -60,7 +60,7 @@ public struct SettingsView: View {
             }
             Section("Automatic recording") {
                 Toggle("Record meetings automatically", isOn: $model.settings.autoRecord)
-                Toggle("Name meetings after the calendar event", isOn: $model.settings.useCalendarTitles)
+                Toggle("Use the calendar event: title, attendees and full names", isOn: $model.settings.useCalendarTitles)
                     .onChange(of: model.settings.useCalendarTitles) { _, on in
                         guard on else { return }
                         Task {

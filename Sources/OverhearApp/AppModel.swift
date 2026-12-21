@@ -65,7 +65,8 @@ public final class AppModel: ObservableObject {
                     }
                 }
                 return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-            })
+            },
+            event: { start in c.settings.useCalendarTitles ? CalendarTitle.meetingEvent(at: start) : nil })
         let queue = finalPass
         controller.onFinished = { url in queue.enqueue(url) }
         queue.resumeUnfinished(in: s.outputFolder)
@@ -79,6 +80,7 @@ public final class AppModel: ObservableObject {
             notifier.recordingStarted(title: title, app: app.map(Self.appName) ?? "meeting app", file: file)
         }
         loader.onProgress = { [weak self] p in self?.modelProgress = p }
+        finalPass.onRenamed = { [weak self] renames in self?.renameVoices(renames) }
         let auto = autoRecorder
         notifier.onSkip = { file in await auto.skip(recording: file) }
         autoRecorder.start()
@@ -95,6 +97,14 @@ public final class AppModel: ObservableObject {
         var library = VoiceLibrary.load()
         try SpeakerNaming.apply(transcript: transcript, names: names, myName: settings.myName, library: &library)
         try library.save()
+        voiceLibrary = library
+    }
+
+    /// Short names the calendar completed ("Anna" → "Anna Berg") are renamed in the library too.
+    func renameVoices(_ renames: [String: String]) {
+        var library = VoiceLibrary.load()
+        for (old, new) in renames { library.rename(old, to: new) }
+        guard (try? library.save()) != nil else { return }
         voiceLibrary = library
     }
 

@@ -30,8 +30,11 @@ name, during the meeting as well as after it.
 - Stopping a recording by hand lasts until that meeting ends. A recording you start by hand is
   never stopped by the meeting ending.
 - Two calls less than 20 seconds apart become one recording.
-- With **Name meetings after the calendar event** on (Settings, asks for calendar access), the
-  file is named after the event in progress, from the calendars in the Mac's Calendar app.
+- With **Use the calendar event** on (Settings, asks for calendar access), the file is named
+  after the event in progress, from the calendars in the Mac's Calendar app. After the meeting
+  the transcript's `attendees` come from the event, a voice named with a first name ("Anna")
+  becomes the only invitee with that first name ("Anna Berg"), here and in the voice library,
+  and the Name speakers window offers the invitees as names.
   Other meetings are called "Meeting".
 - Turn it all off with **Record meetings automatically** in Settings.
 
@@ -132,7 +135,7 @@ most can be changed in the Settings window.
 | `stopAfterQuietMinutes` | `15` | Stop when nobody has spoken this long; `0` never |
 | `maxRecordingMinutes` | `240` | Stop at this length; `0` no limit |
 | `autoRecord` | `true` | Start and stop recording with meetings |
-| `useCalendarTitles` | `false` | Name meetings after the calendar event in progress |
+| `useCalendarTitles` | `false` | Use the calendar event: title, attendees, full names |
 | `speakersLive` | `true` | Label the other voices in the live transcript |
 | `speakersAfterMeeting` | `true` | After each meeting, transcribe again, tell the other voices apart and name the ones you named before |
 

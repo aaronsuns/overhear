@@ -114,7 +114,7 @@ public final class MeetingController: ObservableObject {
         do {
             let src = makeSources()
             var meetingInfo = MeetingInfo(
-                title: title?.trimmingCharacters(in: .whitespaces).isEmpty == false ? title! : "Meeting",
+                title: title?.trimmingCharacters(in: .whitespaces).isEmpty == false ? title! : FinalPassQueue.untitled,
                 start: start, end: nil, app: src.app, languages: [], attendees: [],
                 speakers: [settings.myName, transcript.othersName], model: settings.asrModel,
                 version: version, status: .live)

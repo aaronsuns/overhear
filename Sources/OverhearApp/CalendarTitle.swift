@@ -1,4 +1,5 @@
 import EventKit
+import OverhearCore
 import Foundation
 
 /// Names a meeting after the calendar event in progress, when the user allows calendar access.
@@ -74,6 +75,11 @@ public enum CalendarTitle {
     /// without access or without an event.
     public static func attendees(at date: Date) -> [String] {
         event(at: date)?.attendees ?? []
+    }
+
+    /// The event at a meeting's start: its title and who was invited; nil without access or event.
+    public static func meetingEvent(at date: Date) -> MeetingEvent? {
+        event(at: date).map { MeetingEvent(title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines), attendees: $0.attendees) }
     }
 
     private static func event(at now: Date) -> Event? {
