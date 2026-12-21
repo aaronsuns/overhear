@@ -16,12 +16,9 @@ public struct FirstRunView: View {
         VStack(spacing: 0) {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
-                        .background(RoundedRectangle(cornerRadius: 18).fill(Color.accentColor.gradient))
-                        .shadow(color: Color.accentColor.opacity(0.35), radius: 10, y: 4)
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 96, height: 96)
                     Text("Welcome to overhear").font(.largeTitle.weight(.bold))
                     Text("Transcripts of your online meetings, made on this Mac.")
                         .font(.title3).foregroundStyle(.secondary)

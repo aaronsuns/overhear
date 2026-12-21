@@ -10,6 +10,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Overhear" "$APP/Contents/MacOS/overhear"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # drawn by scripts/make-icon.swift
 for b in "$BIN"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 # Local builds sign with "overhear local signing" when it exists (scripts/make-signing-identity.sh),
 # so macOS keeps the app's permissions across rebuilds; otherwise ad-hoc, and macOS asks again
