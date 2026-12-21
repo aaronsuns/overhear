@@ -14,6 +14,34 @@ public enum CalendarTitle {
         public var attendees: [String] = []
     }
 
+    /// Someone on an invitation, as EventKit describes them.
+    public struct Person: Sendable, Equatable {
+        public enum Kind: Sendable { case person, unknown, room, resource, group }
+        public var name: String?
+        public var isMe: Bool
+        public var kind: Kind
+    }
+
+    /// The names to offer for an event's voices: the organizer, then the attendees, without me,
+    /// rooms, resources and groups. People of unknown kind are kept (Exchange reports most people
+    /// that way). An address as a name becomes "Anna Berg" when it reads "anna.berg@…", else it
+    /// is dropped.
+    public static func attendeeNames(_ attendees: [Person], organizer: Person?) -> [String] {
+        var seen = Set<String>()
+        return ([organizer].compactMap { $0 } + attendees)
+            .filter { !$0.isMe && ($0.kind == .person || $0.kind == .unknown) }
+            .compactMap { p in p.name.flatMap(readable) }
+            .filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    private static func readable(_ name: String) -> String? {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard let at = n.firstIndex(of: "@") else { return n.isEmpty ? nil : n }
+        let parts = n[..<at].split(whereSeparator: { $0 == "." || $0 == "_" })
+        guard parts.count >= 2, parts.allSatisfy({ $0.allSatisfy(\.isLetter) }) else { return nil }
+        return parts.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }.joined(separator: " ")
+    }
+
     /// People often join a few minutes before the start time.
     static let earlyJoin: TimeInterval = 5 * 60
 
@@ -56,10 +84,19 @@ public enum CalendarTitle {
             Event(title: $0.title ?? "", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay,
                   busy: $0.availability != .free
                       && $0.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined,
-                  attendees: ($0.attendees ?? [])
-                      .filter { !$0.isCurrentUser && $0.participantType == .person }
-                      .compactMap(\.name))
+                  attendees: attendeeNames(($0.attendees ?? []).map(person), organizer: $0.organizer.map(person)))
         }
         return pickEvent(events, now: now)
+    }
+
+    private static func person(_ p: EKParticipant) -> Person {
+        let kind: Person.Kind = switch p.participantType {
+        case .person: .person
+        case .room: .room
+        case .resource: .resource
+        case .group: .group
+        default: .unknown
+        }
+        return Person(name: p.name, isMe: p.isCurrentUser, kind: kind)
     }
 }

@@ -1,12 +1,14 @@
 import FluidAudio
 import Foundation
 import OverhearCore
+import os
 
 /// The after-the-meeting pass: transcribes each track again with Parakeet TDT v3 (batch,
 /// better than live) and separates the voices on the others track with FluidAudio's offline
 /// diarizer (pyannote community-1), then builds the final lines.
 public actor FinalPass {
     public static let modelName = "parakeet-tdt-0.6b-v3"
+    static let log = Logger(subsystem: "overhear", category: "final-pass")
 
     private var asr: AsrManager?
 
@@ -49,8 +51,8 @@ public actor FinalPass {
         return FinalResult(lines: r.lines, speakers: r.speakers, voices: r.voiceIDs.compactMapValues { d.voices[$0] })
     }
 
-    /// Who spoke when on one track, with the diarizer's own speaker ids, and each voice's
-    /// embedding (256 numbers, not normalised) under the same id.
+    /// Who spoke when on one track, as the after-meeting pass sees it (merged voices split, so
+    /// ids like "S2b" appear), and each voice's embedding (256 numbers) under the same id.
     public func diarize(_ url: URL) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
         try await voices(url, words: [])
     }
@@ -76,6 +78,7 @@ public actor FinalPass {
         }
         let database = r.speakerDatabase ?? [:]
         // The corrections are a refinement: if embedding fails, the diarizer's own answer stands.
+        let split: (turns: [SpeakerTurn], voices: [String: [Float]])
         do {
             let long = raw.indices.filter { raw[$0].end - raw[$0].start >= Self.embeddableTurn }
             let embs = long.isEmpty ? [] : try await d.embedSpans(
@@ -85,22 +88,32 @@ public actor FinalPass {
             let voiced = raw.indices.map {
                 VoicedTurn(start: raw[$0].start, end: raw[$0].end, speaker: raw[$0].speaker, embedding: byTurn[$0])
             }
-            var (turns, voices) = VoiceSplit.split(voiced, voices: database)
-            let stretches = FinalTranscript.uncoveredStretches(words, turns: turns)
-            if !stretches.isEmpty, !voices.isEmpty {
-                let es = try await d.embedSpans(audioSource: source, spans: stretches)
-                for (s, e) in zip(stretches, es) {
-                    if let id = VoiceSplit.nearest(e, in: voices) {
-                        turns.append(SpeakerTurn(start: s.lowerBound, end: s.upperBound, speaker: id))
-                    }
-                }
-                turns.sort { $0.start < $1.start }
-            }
-            return (turns, voices)
-        } catch is CancellationError {
+            split = VoiceSplit.split(voiced, voices: database)
+        } catch let e where e is CancellationError || Task.isCancelled {
             throw CancellationError()
         } catch {
+            Self.log.error("voice split failed, keeping the diarizer's turns: \(error.localizedDescription, privacy: .public)")
             return (raw, database)
+        }
+        // Stretches of words the diarizer gave no turn go to the nearest voice; if that fails,
+        // the split turns stand.
+        let audioEnd = Double(source.sampleCount) / Double(diarizerConfig.segmentation.sampleRate)
+        let stretches = FinalTranscript.uncoveredStretches(words, turns: split.turns, audioEnd: audioEnd)
+        guard !stretches.isEmpty, !split.voices.isEmpty else { return split }
+        do {
+            var turns = split.turns
+            let es = try await d.embedSpans(audioSource: source, spans: stretches)
+            for (s, e) in zip(stretches, es) {
+                if let id = VoiceSplit.nearest(e, in: split.voices) {
+                    turns.append(SpeakerTurn(start: s.lowerBound, end: s.upperBound, speaker: id))
+                }
+            }
+            return (turns.sorted { $0.start < $1.start }, split.voices)
+        } catch let e where e is CancellationError || Task.isCancelled {
+            throw CancellationError()
+        } catch {
+            Self.log.error("naming short remarks failed: \(error.localizedDescription, privacy: .public)")
+            return split
         }
     }
 

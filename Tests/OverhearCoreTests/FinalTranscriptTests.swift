@@ -215,3 +215,28 @@ private func turn(_ start: TimeInterval, _ end: TimeInterval, _ id: String) -> S
         turns: [turn(0.9, 2.0, "A"), turn(2.0, 3.4, "B")], myName: "Aaron")
     #expect(r.lines.map(\.text) == ["a b c", "d e f"])
 }
+
+@Test func aShortReplyAtAChangeStaysWithItsSpeaker() {
+    // B answers "Yes.", pauses, goes on: the turns are right and nothing should move.
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "Can"), w(1.4, "you"), w(1.8, "do"), w(2.2, "it?"), w(2.9, "Yes."), w(4.0, "I"), w(4.4, "will"), w(4.8, "start")],
+        turns: [turn(0.9, 2.6, "A"), turn(2.8, 5.6, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["Can you do it?", "Yes. I will start"])
+}
+
+@Test func aClosingWordStaysWithItsSpeaker() {
+    // A: "That's the plan." [pause] "Thanks." then B speaks: "Thanks." is A's.
+    let r = FinalTranscript.build(
+        me: [], others: [w(1, "That's"), w(1.4, "the"), w(1.8, "plan."), w(4.1, "Thanks."), w(4.6, "Sure,"), w(5.0, "I"), w(5.4, "will")],
+        turns: [turn(0.9, 4.45, "A"), turn(4.5, 6.0, "B")], myName: "Aaron")
+    #expect(r.lines.map(\.text) == ["That's the plan.", "Thanks.", "Sure, I will"])
+}
+
+@Test func uncoveredStretchesStayInsideTheAudio() {
+    // The speech model timed the last words past the end of the audio (20 s).
+    let words = [w(17, "one"), w(17.5, "two"), w(18, "three"), w(18.5, "four"), w(19.1, "five", 1.3),
+                 w(30, "beyond"), w(30.4, "the"), w(30.8, "end"), w(31.2, "entirely")]
+    let s = FinalTranscript.uncoveredStretches(words, turns: [], audioEnd: 20)
+    #expect(s.count == 1)
+    #expect(abs(s[0].lowerBound - 17) < 0.001 && abs(s[0].upperBound - 20) < 0.001)
+}

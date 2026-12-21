@@ -44,3 +44,36 @@ private func ev(_ title: String, _ startMin: Double, _ endMin: Double, allDay: B
     let e = CalendarTitle.pickEvent([ev("Lunch", -120, -60), sync], now: now)
     #expect(e?.attendees == ["Anna Berg", "Bo Ek"])
 }
+
+@Test func attendeeNamesKeepPeopleOfUnknownTypeAndDropRooms() {
+    typealias P = CalendarTitle.Person
+    let names = CalendarTitle.attendeeNames([
+        P(name: "Anna Berg", isMe: false, kind: .person),
+        P(name: "Bo Ek", isMe: false, kind: .unknown),          // Exchange often says unknown
+        P(name: "Room 4", isMe: false, kind: .room),
+        P(name: "Projector", isMe: false, kind: .resource),
+        P(name: "Team list", isMe: false, kind: .group),
+        P(name: "Me Myself", isMe: true, kind: .person),
+        P(name: nil, isMe: false, kind: .person),
+    ], organizer: nil)
+    #expect(names == ["Anna Berg", "Bo Ek"])
+}
+
+@Test func attendeeAddressesBecomeNamesOrAreDropped() {
+    typealias P = CalendarTitle.Person
+    let names = CalendarTitle.attendeeNames([
+        P(name: "cid.dahl@example.com", isMe: false, kind: .person),
+        P(name: "xy1234@example.com", isMe: false, kind: .person),
+    ], organizer: nil)
+    #expect(names == ["Cid Dahl"])
+}
+
+@Test func theOrganizerIsAddedOnce() {
+    typealias P = CalendarTitle.Person
+    let anna = P(name: "Anna Berg", isMe: false, kind: .person)
+    #expect(CalendarTitle.attendeeNames([anna], organizer: P(name: "Dan Ro", isMe: false, kind: .person))
+            == ["Dan Ro", "Anna Berg"])
+    #expect(CalendarTitle.attendeeNames([anna], organizer: anna) == ["Anna Berg"])
+    #expect(CalendarTitle.attendeeNames([anna], organizer: P(name: "Me Myself", isMe: true, kind: .person))
+            == ["Anna Berg"])
+}

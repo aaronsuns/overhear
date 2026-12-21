@@ -159,8 +159,10 @@ public enum FinalTranscript {
     static let stretchGap: TimeInterval = 0.5
 
     /// Runs of words that no turn overlaps (the diarizer skips short remarks), each at least
-    /// `minStretch` long, for naming by voice.
-    public static func uncoveredStretches(_ words: [TimedWord], turns: [SpeakerTurn]) -> [Range<TimeInterval>] {
+    /// `minStretch` long, for naming by voice. Cut to `audioEnd`: the speech model's timings can
+    /// run past the audio, and a span outside it fails the embedding.
+    public static func uncoveredStretches(_ words: [TimedWord], turns: [SpeakerTurn],
+                                          audioEnd: TimeInterval = .infinity) -> [Range<TimeInterval>] {
         let sortedTurns = turns.sorted { $0.start < $1.start }
         func covered(_ w: TimedWord) -> Bool {
             sortedTurns.contains { min(w.end, $0.end) - max(w.start, $0.start) > 0 }
@@ -168,7 +170,7 @@ public enum FinalTranscript {
         var out: [Range<TimeInterval>] = []
         var run: (start: TimeInterval, end: TimeInterval)?
         func close() {
-            if let r = run, r.end - r.start >= minStretch { out.append(r.start..<r.end) }
+            if let r = run, min(r.end, audioEnd) - r.start >= minStretch { out.append(r.start..<min(r.end, audioEnd)) }
             run = nil
         }
         for w in words.sorted(by: { $0.start < $1.start }) {
@@ -190,6 +192,8 @@ public enum FinalTranscript {
     static let edgeSlack: TimeInterval = 0.4
     /// A sentence end before a break counts as this much extra pause.
     static let sentenceBonus: TimeInterval = 0.6
+    /// A change moves only to a break this much better than where the diarizer put it.
+    static let snapMargin: TimeInterval = 0.15
 
     /// Moves each change of speaker to the best break within `snapReach` words: the longest pause,
     /// a sentence end counting extra. The diarizer's turn edges are a few tenths of a second off,
@@ -200,21 +204,22 @@ public enum FinalTranscript {
         func near(_ w: TimedWord, _ id: String) -> Bool {
             turns.contains { $0.speaker == id && max($0.start - w.end, w.start - $0.end) <= edgeSlack }
         }
+        func endsSentence(_ w: TimedWord) -> Bool { w.text.last.map { ".?!".contains($0) } ?? false }
         func score(_ j: Int) -> TimeInterval {
-            let before = words[j - 1]
-            let end = before.text.last.map { ".?!".contains($0) } ?? false
-            return words[j].start - before.end + (end ? sentenceBonus : 0)
+            words[j].start - words[j - 1].end + (endsSentence(words[j - 1]) ? sentenceBonus : 0)
         }
         var i = 1
         while i < out.count {
             let a = out[i - 1], b = out[i]
-            guard a != b else { i += 1; continue }
+            // A change right after a sentence end is already at a break ("…do it?" / "Yes.").
+            guard a != b, !endsSentence(words[i - 1]) else { i += 1; continue }
             // A cut at j: words before j are a's, from j on b's. Each keeps at least one word.
             var lo = i
             while lo - 1 >= 1, i - (lo - 1) <= snapReach, out[lo - 2] == a, near(words[lo - 1], b) { lo -= 1 }
             var hi = i
             while hi + 1 < out.count, (hi + 1) - i <= snapReach, out[hi + 1] == b, near(words[hi], a) { hi += 1 }
-            let best = (lo...hi).max { (score($0), $0 == i ? 1 : 0) < (score($1), $1 == i ? 1 : 0) }!
+            var best = (lo...hi).max { (score($0), $0 == i ? 1 : 0) < (score($1), $1 == i ? 1 : 0) }!
+            if score(best) < score(i) + snapMargin { best = i }
             for k in min(best, i)..<max(best, i) { out[k] = best < i ? b : a }
             i = max(best, i) + 1
         }

@@ -10,6 +10,21 @@ import FluidAudio
 // Usage: overhear-probe record <seconds> [bundle-id ...]
 
 let args = CommandLine.arguments
+// overhear-probe name <transcript.md> "Speaker 1=Anna" ... [--me <my name>]: names a meeting's
+// voices as the Name speakers window does (renames the lines, teaches the voice library).
+if args.count >= 4, args[1] == "name" {
+    let me = args.firstIndex(of: "--me").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? ""
+    var names: [String: String] = [:]
+    for a in args.dropFirst(3) where a.contains("=") {
+        let p = a.split(separator: "=", maxSplits: 1).map(String.init)
+        names[p[0]] = p[1]
+    }
+    var library = VoiceLibrary.load()
+    try SpeakerNaming.apply(transcript: URL(fileURLWithPath: args[2]), names: names, myName: me, library: &library)
+    try library.save()
+    print("named \(names.count) voices; library: \(library.voices.map(\.name).sorted())")
+    exit(0)
+}
 // overhear-probe turn-voices <file> <out.json>: the diarizer's turns with a voice embedding per
 // turn (turns of 1 s or more) and each voice's own embedding, as JSON for analysis.
 if args.count == 4, args[1] == "turn-voices" {
