@@ -102,7 +102,7 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     var s = LiveSpeakers()
     s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
     s.name(slot: "0", as: "Clara")
-    s.voice(start: 12, end: 20, name: "David")
+    s.voice(slot: "0", start: 12, end: 20, name: "David")
     #expect(s.label(start: 13, end: 18) == "David")
     #expect(s.label(start: 2, end: 8) == "Clara")
 }
@@ -111,7 +111,7 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     var s = LiveSpeakers()
     s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
     s.name(slot: "0", as: "Clara")
-    s.voice(start: 12, end: 20, name: "David")
+    s.voice(slot: "0", start: 12, end: 20, name: "David")
     #expect(s.label(start: 19.5, end: 26) == "Clara")   // 0.5 s of 6.5 s
 }
 
@@ -119,7 +119,18 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     // Checks of a growing turn overlap; the newest covers the most speech.
     var s = LiveSpeakers()
     s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
-    s.voice(start: 0, end: 2, name: "Anna")
-    s.voice(start: 0, end: 8, name: "Bo")
+    s.voice(slot: "0", start: 0, end: 2, name: "Anna")
+    s.voice(slot: "0", start: 0, end: 8, name: "Bo")
     #expect(s.label(start: 0.5, end: 1.8) == "Bo")
+}
+
+@Test func aVoiceMatchOfAnotherSlotDoesNotNameTheLine() {
+    // Anna (slot 0) talks 0–10 s, matched on 2–10; Bo (slot 1) cuts in at 9. Bo's line 9.2–11.5
+    // overlaps Anna's match by 35%, but slot 1 has most of it.
+    var s = LiveSpeakers()
+    s.add([turn(0, 10, "0"), turn(9, 12, "1")])
+    s.name(slot: "0", as: "Anna")
+    s.name(slot: "1", as: "Bo")
+    s.voice(slot: "0", start: 2, end: 10, name: "Anna")
+    #expect(s.label(start: 9.2, end: 11.5) == "Bo")
 }

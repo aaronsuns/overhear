@@ -86,7 +86,7 @@ private func turns(_ events: [LiveSpeakerEvent]) -> [SpeakerTurn] {
     let tracker = LiveSpeakerTracker(library: library, myName: "Me")
     try await tracker.load()
     let (live, _) = try await streamSplit(tracker, "en-two-voices.wav")
-    let voiced = live.compactMap { if case let .voice(s, e, n) = $0 { return (s, e, n) } else { return nil } }
+    let voiced = live.compactMap { if case let .voice(_, s, e, n) = $0 { return (s, e, n) } else { return nil } }
     #expect(!voiced.isEmpty)
     #expect(voiced.allSatisfy { $0.2 == "Daniel" })
     // Every match lies in the slot that spoke first (Daniel's).

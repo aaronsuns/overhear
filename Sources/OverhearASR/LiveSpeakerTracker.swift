@@ -127,10 +127,11 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     /// Checks each slot's current turn by its own voice against the library, so a line is named
     /// after who is talking even when the slot is shared (four slots, more people) or unnamed.
     private func checkVoices() async -> [LiveSpeakerEvent] {
-        guard let embedder, !checking else { return [] }
+        guard let embedder, !checking, !naming else { return [] }
         let from = Double(ringStart) / Self.sampleRate
         let to = Double(ringStart + ring.count) / Self.sampleRate
         var spans: [Range<TimeInterval>] = []
+        var slots: [String] = []
         for slot in Set(turns.map(\.speaker)).sorted() {
             guard let t = turns.last(where: { $0.speaker == slot }), t.end - t.start >= Self.checkFrom else { continue }
             if let c = checked[slot], c.start == t.start, t.end - c.end < Self.checkEvery { continue }
@@ -138,6 +139,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
             guard hi - lo >= Self.checkFrom else { continue }
             checked[slot] = (t.start, t.end)
             spans.append(lo..<hi)
+            slots.append(slot)
         }
         guard let first = spans.map(\.lowerBound).min(), let last = spans.map(\.upperBound).max() else { return [] }
         checking = true
@@ -150,9 +152,9 @@ public actor LiveSpeakerTracker: SpeakerTracking {
         var candidates = library
         candidates.forget(myName)   // your voice is on the mic track
         var events: [LiveSpeakerEvent] = []
-        for (span, v) in zip(spans, vectors) {
+        for ((span, slot), v) in zip(zip(spans, slots), vectors) {
             if let name = candidates.match(["voice": v])["voice"] {
-                events.append(.voice(start: span.lowerBound, end: span.upperBound, name: name))
+                events.append(.voice(slot: slot, start: span.lowerBound, end: span.upperBound, name: name))
             }
         }
         return events
@@ -160,7 +162,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
 
     /// Compares each unnamed slot with enough speech in the ring against the library.
     private func nameSlots() async -> [LiveSpeakerEvent] {
-        guard let embedder, !naming else { return [] }
+        guard let embedder, !naming, !checking else { return [] }
         let from = Double(ringStart) / Self.sampleRate
         let to = Double(ringStart + ring.count) / Self.sampleRate
         var spans: [(slot: String, span: Range<TimeInterval>)] = []
@@ -213,7 +215,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     }
 }
 
-/// The span embedder lives as long as the meeting. The actor runs one naming at a time.
+/// The span embedder lives as long as the meeting. One embedding runs at a time: naming a slot and checking turns each skip while the other runs.
 private final class Embedder: @unchecked Sendable {
     let manager: OfflineDiarizerManager
     init(manager: OfflineDiarizerManager) { self.manager = manager }

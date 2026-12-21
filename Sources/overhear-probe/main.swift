@@ -177,13 +177,14 @@ if args.count >= 3, args[1] == "live-speakers" {
         timed += got.map { (Double(i) / 16000, $0) }
     }
     events += await tracker.finish()
-    // --no-voice: drops the per-turn voice matches, for comparing with the slot names alone.
+    // --no-voice: drops the per-turn voice matches from the comparison, to score the slot names alone.
     if args.contains("--no-voice") { timed.removeAll { if case .voice = $0.event { return true } else { return false } } }
     // --compare <transcript.md>: labels each others line as the live view would have when the
     // line was written (its start + 3 s), against the transcript's final speaker.
     if let md = opt("--compare") {
         let mine = opt("--name") ?? "Me"
-        let lines = MeetingFile.lines(of: URL(fileURLWithPath: md)).filter { $0.speaker != mine }
+        let all = MeetingFile.lines(of: URL(fileURLWithPath: md))
+        let lines = all.filter { $0.speaker != mine }
         // Scored twice: at the line's start + 3 s (the earlier baseline), and when the app writes
         // it: after its last word and the echo window (the line's end is the next line's start,
         // at most 5 s on).
@@ -200,7 +201,7 @@ if args.count >= 3, args[1] == "live-speakers" {
                     switch timed[k].event {
                     case let .turns(t): live.add(t)
                     case let .named(slot, name): live.name(slot: slot, as: name)
-                    case let .voice(start, end, name): live.voice(start: start, end: end, name: name)
+                    case let .voice(slot, start, end, name): live.voice(slot: slot, start: start, end: end, name: name)
                     }
                     k += 1
                 }
@@ -215,13 +216,14 @@ if args.count >= 3, args[1] == "live-speakers" {
             }
         }
         for (at, e) in timed { if case let .named(slot, name) = e { print(String(format: "  %6.0f s: slot %@ named %@", at, slot, name)) } }
-        // Each voice match against the transcript line at the middle of its stretch.
+        // Each voice match (every re-check of a turn counts) against the transcript line at the
+        // middle of its stretch.
         var voiceTally: [String: [String: Int]] = [:]
         var late: [Double] = []
         for (at, e) in timed {
-            guard case let .voice(start, end, name) = e else { continue }
+            guard case let .voice(_, start, end, name) = e else { continue }
             let mid = (start + end) / 2
-            let truth = lines.last { $0.start <= mid }?.speaker ?? "?"
+            let truth = all.last { $0.start <= mid }?.speaker ?? "?"   // your lines too
             voiceTally[name, default: [:]][truth, default: 0] += 1
             late.append(at - end)
         }
@@ -236,7 +238,7 @@ if args.count >= 3, args[1] == "live-speakers" {
         switch e {
         case let .turns(ts): for t in ts { print(String(format: "  %7.2f–%7.2f  slot %@", t.start, t.end, t.speaker)) }
         case let .named(slot, name): print("  slot \(slot) is \(name)")
-        case let .voice(start, end, name): print(String(format: "  %7.2f–%7.2f  voice %@", start, end, name))
+        case let .voice(slot, start, end, name): print(String(format: "  %7.2f–%7.2f  slot %@ voice %@", start, end, slot, name))
         }
     }
     exit(0)

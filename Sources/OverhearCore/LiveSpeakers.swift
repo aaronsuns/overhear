@@ -14,7 +14,7 @@ public struct LiveSpeakers: Sendable {
     private var numbers: [String: Int] = [:]
     private var lastNumber = 0
     /// Stretches whose voice matched a named voice, newest last.
-    private var voiced: [SpeakerTurn] = []
+    private var voiced: [(slot: String, start: TimeInterval, end: TimeInterval, name: String)] = []
     /// A voice match decides a line it covers at least this share of.
     static let voiceShare = 0.3
     static let maxVoiced = 500
@@ -42,24 +42,26 @@ public struct LiveSpeakers: Sendable {
         names[slot] = name
     }
 
-    /// A stretch whose own voice matched `name` in the voice library. It beats the slot's
-    /// label: a slot can hold two people (the live diarizer has four slots).
-    public mutating func voice(start: TimeInterval, end: TimeInterval, name: String) {
-        voiced.append(SpeakerTurn(start: start, end: end, speaker: name))
+    /// A stretch of `slot`'s turn whose own voice matched `name` in the voice library. On that
+    /// slot's lines it beats the slot's name: a slot can hold two people (the live diarizer has
+    /// four slots).
+    public mutating func voice(slot: String, start: TimeInterval, end: TimeInterval, name: String) {
+        voiced.append((slot, start, end, name))
         if voiced.count > Self.maxVoiced { voiced.removeFirst(voiced.count - Self.maxVoiced) }
     }
 
     /// The label of the voice heard most between `start` and `end`; nil when none was heard.
     /// A slot gets its `Speaker N` number the first time it labels a line.
     public mutating func label(start: TimeInterval, end: TimeInterval) -> String? {
-        // The voice match covering most of the line, the newest on a tie.
+        guard let slot = slot(start: start, end: end) else { return nil }
+        // The slot's voice match covering most of the line, the newest on a tie. Another slot's
+        // match doesn't count: its window can reach into this voice's line at a handover.
         var best: (overlap: TimeInterval, name: String)?
-        for v in voiced {
+        for v in voiced where v.slot == slot {
             let o = min(end, v.end) - max(start, v.start)
-            if o >= Self.voiceShare * (end - start), o > 0, o >= (best?.overlap ?? 0) { best = (o, v.speaker) }
+            if o >= Self.voiceShare * (end - start), o > 0, o >= (best?.overlap ?? 0) { best = (o, v.name) }
         }
         if let b = best { return b.name }
-        guard let slot = slot(start: start, end: end) else { return nil }
         if let n = names[slot] { return n }
         if numbers[slot] == nil {
             lastNumber += 1
@@ -122,8 +124,8 @@ public struct LiveSpeakers: Sendable {
 public enum LiveSpeakerEvent: Sendable, Equatable {
     case turns([SpeakerTurn])
     case named(slot: String, name: String)
-    /// A stretch whose own voice matched a named voice.
-    case voice(start: TimeInterval, end: TimeInterval, name: String)
+    /// A stretch of a slot's turn whose own voice matched a named voice.
+    case voice(slot: String, start: TimeInterval, end: TimeInterval, name: String)
 }
 
 /// Tells the voices on the others track apart while the meeting is recorded. Fed the same
