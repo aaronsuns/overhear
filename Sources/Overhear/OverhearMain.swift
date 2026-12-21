@@ -39,7 +39,7 @@ struct OverhearMain: App {
         Window("Name speakers", id: "speakers") {
             NameSpeakersView(model: model)
         }
-        .windowResizability(.contentSize)
+        .windowResizability(.contentMinSize)
         Window("overhear Settings", id: "settings") {
             SettingsView(model: model)
         }
