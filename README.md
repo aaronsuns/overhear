@@ -1,3 +1,5 @@
+<p align="center"><img src="Support/AppIcon-1024.png" width="128" alt="overhear icon"></p>
+
 # overhear
 
 A macOS menu-bar app that transcribes your online meetings on your own Mac, in real time,
@@ -12,6 +14,21 @@ hand to an AI later.
   only measured with Teams so far.
 - English, Swedish and 23 other European languages, detected automatically.
 - Nothing leaves your Mac. No account, no cloud service, no API key.
+
+<p align="center"><img src="docs/images/live-transcript.png" width="760" alt="The live transcript window, with each speaker's lines under their name"></p>
+
+<p align="center">
+  <img src="docs/images/menu.png" width="300" alt="The menu while a meeting is recorded">
+</p>
+
+Name a voice once, and overhear recognises it in later meetings, while the meeting runs as well
+as after it:
+
+<p align="center"><img src="docs/images/name-speakers.png" width="760" alt="The Name speakers window, one card per voice"></p>
+
+<p align="center"><img src="docs/images/settings.png" width="760" alt="Settings, with the voices overhear knows"></p>
+
+The people in these screenshots are made up; their voices are the Mac's own `say` voices.
 
 ## Status
 
@@ -103,22 +120,53 @@ folder, which may be a git repository.
 - Permissions, asked for on first use: **Microphone** and **System Audio Recording**.
   Optional: **Notifications** and **Calendars**.
 
-## Build and run
+## Install
 
-Needs the Swift 6 toolchain (Xcode or the Command Line Tools).
+overhear isn't notarized by Apple: that needs a paid Apple Developer account ($99 a year). So
+there is no one-click download, and macOS warns about an app from the internet that it can't
+check. Two ways to run it that cost nothing:
+
+### Build it yourself (recommended)
+
+Needs the Swift 6 toolchain: Xcode, or the Command Line Tools (`xcode-select --install`).
 
 ```
-scripts/make-signing-identity.sh   # once: a local signing certificate (asks for your password)
-scripts/build-app.sh            # builds and signs dist/overhear.app
-open dist/overhear.app
-scripts/test.sh                 # unit tests
+git clone https://github.com/aaronsuns/overhear.git
+cd overhear
+scripts/make-signing-identity.sh   # once, optional: a local signing certificate (asks for your password)
+scripts/build-app.sh               # builds and signs dist/overhear.app
+open dist/overhear.app             # or move it to /Applications first
+```
+
+An app you build on your own Mac isn't marked as downloaded, so macOS opens it without a
+warning.
+
+macOS remembers the app's permissions (microphone, system audio, notifications, calendar) per
+signing identity. With the local certificate from `make-signing-identity.sh`, a rebuilt app
+keeps them. Without it the build is signed ad hoc, and macOS asks again after every build.
+overhear asks for all of them when it launches, so no dialog interrupts a meeting.
+
+### A downloaded build
+
+When a release on GitHub has a zipped app, macOS blocks it the first time: "Apple could not
+verify overhear is free of malware". To open it anyway:
+
+1. Unzip it, move `overhear.app` to Applications and double-click it. macOS refuses; click
+   **Done**.
+2. Open **System Settings → Privacy & Security**, scroll down to "overhear was blocked", click
+   **Open Anyway** and confirm with your password.
+
+Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/overhear.app`, then open it
+normally. Either way, do this only for a build you trust: that check is what notarization would
+have done for you. (On macOS 14, Control-click → **Open** also works; macOS 15 removed it.)
+
+## Development
+
+```
+scripts/test.sh                          # unit tests
 OVERHEAR_MODEL_TESTS=1 scripts/test.sh   # also runs the real models (downloads them)
+swift scripts/make-icon.swift            # redraws the app icon
 ```
-
-overhear asks for the microphone, system audio, notifications and (with calendar titles on)
-the calendar when it launches, so no dialog interrupts a meeting. macOS remembers those answers
-per signing identity: with the local certificate a rebuilt app keeps them; without it the build
-is signed ad hoc and macOS asks again after every build.
 
 `overhear-probe` (`swift run overhear-probe`) is a command-line helper for debugging capture:
 `activity <seconds>` shows the meeting apps' microphone and sound state and when a meeting
