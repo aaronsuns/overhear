@@ -90,3 +90,17 @@ private func t(_ start: TimeInterval, _ end: TimeInterval, _ id: String, _ e: [F
     #expect(VoiceSplit.nearest(v(1, by: 0.2), in: voices) == "S2")
     #expect(VoiceSplit.nearest(v(3), in: voices) == nil)   // far from both
 }
+
+@Test func aTurnThatClearlySoundsLikeSomeoneElseMovesToThem() {
+    // S1 and S2 are two clear voices; one 3 s turn labelled S1 has S2's voice.
+    var turns: [VoicedTurn] = []
+    for i in 0..<6 { turns.append(t(Double(i) * 10, Double(i) * 10 + 6, "S1", v(0))) }
+    for i in 0..<6 { turns.append(t(Double(i) * 10 + 100, Double(i) * 10 + 106, "S2", v(1))) }
+    turns.append(t(200, 203, "S1", v(1, by: 0.2)))     // S2's voice, labelled S1
+    turns.append(t(210, 211.2, "S1", v(1)))            // too short to judge: stays
+    turns.append(t(220, 223, "S1", v(3)))              // near nobody: stays
+    let r = VoiceSplit.split(turns, voices: ["S1": v(0), "S2": v(1)])
+    #expect(r.turns.first { $0.start == 200 }?.speaker == "S2")
+    #expect(r.turns.first { $0.start == 210 }?.speaker == "S1")
+    #expect(r.turns.first { $0.start == 220 }?.speaker == "S1")
+}

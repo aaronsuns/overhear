@@ -27,6 +27,13 @@ public enum VoiceSplit {
     static let minHalf: TimeInterval = 20
     /// The halves' centres must be at least this far apart (cosine distance).
     static let minDistance: Float = 0.5
+    /// A turn this long can move to the voice it clearly sounds like (95 % agree from 1.5 s).
+    static let reassignTurn: TimeInterval = 1.5
+    /// …when it is this close to that voice…
+    static let reassignLimit: Float = 0.5
+    /// …and this much closer than to its own.
+    static let reassignMargin: Float = 0.15
+
     /// `nearest` gives no voice farther than this.
     public static let nearestLimit: Float = 0.7
 
@@ -54,8 +61,27 @@ public enum VoiceSplit {
             out[newID] = small.centre
             queue.append(contentsOf: [id, newID])
         }
+        reassign(turns, ids: &ids)
         let result = turns.indices.map { SpeakerTurn(start: turns[$0].start, end: turns[$0].end, speaker: ids[$0]) }
         return (result, out)
+    }
+
+    /// Moves single turns the diarizer put with the wrong voice: each voice's centre is its
+    /// deciding turns' weighted mean, and a long enough turn clearly nearer another centre goes
+    /// there.
+    private static func reassign(_ turns: [VoicedTurn], ids: inout [String]) {
+        var centres: [String: [Float]] = [:]
+        for id in Set(ids) {
+            let mine = turns.indices.filter { ids[$0] == id && turns[$0].seconds >= decidingTurn }
+                .compactMap { i in turns[i].embedding.map { (e: unit($0), w: turns[i].seconds) } }
+            if !mine.isEmpty { centres[id] = unit(weightedSum(mine)) }
+        }
+        let moved = turns.indices.map { i -> String in
+            guard turns[i].seconds >= reassignTurn, let e = turns[i].embedding, let own = centres[ids[i]] else { return ids[i] }
+            let best = centres.map { (id: $0.key, d: distance(e, $0.value)) }.min { ($0.d, $0.id) < ($1.d, $1.id) }!
+            return best.id != ids[i] && best.d < reassignLimit && distance(e, own) - best.d > reassignMargin ? best.id : ids[i]
+        }
+        ids = moved
     }
 
     /// The voice nearest to `embedding`, if within `limit`.

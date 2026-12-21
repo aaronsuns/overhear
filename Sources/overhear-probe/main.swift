@@ -168,12 +168,45 @@ if args.count >= 3, args[1] == "live-speakers" {
     let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: args[2]))
     t0 = Date()
     var events: [LiveSpeakerEvent] = []
+    var timed: [(at: Double, event: LiveSpeakerEvent)] = []   // audio time each event arrived
     var i = 0
     while i < samples.count {
-        events += await tracker.feed(Array(samples[i..<min(i + 1600, samples.count)]))
+        let got = await tracker.feed(Array(samples[i..<min(i + 1600, samples.count)]))
         i += 1600
+        events += got
+        timed += got.map { (Double(i) / 16000, $0) }
     }
     events += await tracker.finish()
+    // --compare <transcript.md>: labels each others line as the live view would have when the
+    // line was written (its start + 3 s), against the transcript's final speaker.
+    if let md = opt("--compare") {
+        let mine = opt("--name") ?? "Me"
+        let lines = MeetingFile.lines(of: URL(fileURLWithPath: md)).filter { $0.speaker != mine }
+        var live = LiveSpeakers()
+        var k = 0
+        var agree: [String: (ok: Int, all: Int)] = [:]
+        var confusion: [String: [String: Int]] = [:]
+        for (n, l) in lines.enumerated() {
+            let shown = l.start + 3
+            while k < timed.count, timed[k].at <= shown {
+                switch timed[k].event {
+                case let .turns(t): live.add(t)
+                case let .named(slot, name): live.name(slot: slot, as: name)
+                }
+                k += 1
+            }
+            let end = min(n + 1 < lines.count ? lines[n + 1].start : l.start + 5, l.start + 5)
+            let got = live.label(start: l.start, end: max(end, l.start + 0.5)) ?? "Others"
+            agree[l.speaker, default: (0, 0)].all += 1
+            if got == l.speaker { agree[l.speaker]!.ok += 1 }
+            confusion[l.speaker, default: [:]][got, default: 0] += 1
+        }
+        for (who, a) in agree.sorted(by: { $0.key < $1.key }) {
+            print("\(who): \(a.ok)/\(a.all) lines named right live; shown as \(confusion[who]!.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
+        }
+        for (at, e) in timed { if case let .named(slot, name) = e { print(String(format: "  %6.0f s: slot %@ named %@", at, slot, name)) } }
+        exit(0)
+    }
     print(String(format: "%.1f s of audio in %.2f s", Double(samples.count) / 16000, Date().timeIntervalSince(t0)))
     for e in events {
         switch e {
