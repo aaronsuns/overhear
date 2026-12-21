@@ -75,4 +75,27 @@ private func turns(_ events: [LiveSpeakerEvent]) -> [SpeakerTurn] {
     try await tracker.load()
     let events = try await stream(tracker, "en-two-voices.wav")
     #expect(!events.contains { if case .named = $0 { return true } else { return false } })
+    #expect(!events.contains { if case .voice = $0 { return true } else { return false } })
+}
+
+@Test(.enabled(if: modelTests)) func stretchesAreMatchedByVoiceWhileStreaming() async throws {
+    let pass = FinalPass()
+    let daniel = try await pass.diarize(fixture("en-long.wav")).voices.values.first!
+    var library = VoiceLibrary()
+    library.learn(name: "Daniel", source: "en-long/Speaker 1", embedding: daniel)
+    let tracker = LiveSpeakerTracker(library: library, myName: "Me")
+    try await tracker.load()
+    let (live, _) = try await streamSplit(tracker, "en-two-voices.wav")
+    let voiced = live.compactMap { if case let .voice(s, e, n) = $0 { return (s, e, n) } else { return nil } }
+    #expect(!voiced.isEmpty)
+    #expect(voiced.allSatisfy { $0.2 == "Daniel" })
+    // Every match lies in the slot that spoke first (Daniel's).
+    let first = turns(live).first { $0.end - $0.start >= 1 }!.speaker
+    var his: [SpeakerTurn] = []   // the slot's pieces joined into turns
+    for t in turns(live) where t.speaker == first {
+        if let l = his.last, t.start <= l.end + LiveSpeakers.joinGap {
+            his[his.count - 1] = SpeakerTurn(start: l.start, end: max(l.end, t.end), speaker: first)
+        } else { his.append(t) }
+    }
+    #expect(voiced.allSatisfy { v in his.contains { $0.start - 0.3 <= v.0 && v.1 <= $0.end + 0.3 } })
 }

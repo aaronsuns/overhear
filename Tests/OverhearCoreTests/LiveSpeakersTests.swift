@@ -96,3 +96,30 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     #expect(s.label(start: 25, end: 29) == "Speaker 1")
     #expect(s.label(start: 30.4, end: 34) == "Speaker 2")
 }
+
+@Test func aVoiceMatchOnTheLineBeatsTheSlotsName() {
+    // Slot 0 was named Clara, but a later stretch of it is David's voice (two people, one slot).
+    var s = LiveSpeakers()
+    s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
+    s.name(slot: "0", as: "Clara")
+    s.voice(start: 12, end: 20, name: "David")
+    #expect(s.label(start: 13, end: 18) == "David")
+    #expect(s.label(start: 2, end: 8) == "Clara")
+}
+
+@Test func aVoiceMatchTouchingTheLineOnlyALittleDoesNotDecide() {
+    var s = LiveSpeakers()
+    s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
+    s.name(slot: "0", as: "Clara")
+    s.voice(start: 12, end: 20, name: "David")
+    #expect(s.label(start: 19.5, end: 26) == "Clara")   // 0.5 s of 6.5 s
+}
+
+@Test func theLaterVoiceMatchOfAStretchWins() {
+    // Checks of a growing turn overlap; the newest covers the most speech.
+    var s = LiveSpeakers()
+    s.add([SpeakerTurn(start: 0, end: 30, speaker: "0")])
+    s.voice(start: 0, end: 2, name: "Anna")
+    s.voice(start: 0, end: 8, name: "Bo")
+    #expect(s.label(start: 0.5, end: 1.8) == "Bo")
+}

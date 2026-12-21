@@ -20,6 +20,13 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     /// An unnamed slot is checked again once it has this much more speech, or after `retryAfter`.
     static let moreSpeech = 5.0
     static let retryAfter = 120.0
+    /// A turn's own voice is checked once it is this long (shorter stretches match the wrong
+    /// voice a third of the time)…
+    static let checkFrom = 1.5
+    /// …and again each time it has grown this much…
+    static let checkEvery = 2.0
+    /// …on its last this-many seconds.
+    static let checkWindow = 8.0
 
     private let library: VoiceLibrary
     private let myName: String
@@ -34,6 +41,9 @@ public actor LiveSpeakerTracker: SpeakerTracking {
     private var naming = false
     /// Per unnamed slot: its speech in the ring and the audio time at its last check.
     private var lastTry: [String: (speech: Double, at: Double)] = [:]
+    /// Per slot: the turn last checked by voice (its start) and how far.
+    private var checked: [String: (start: Double, end: Double)] = [:]
+    private var checking = false
 
     public init(library: VoiceLibrary, myName: String) {
         self.library = library
@@ -65,6 +75,7 @@ public actor LiveSpeakerTracker: SpeakerTracking {
         keep(samples)
         var events: [LiveSpeakerEvent] = []
         if let u = try? d.process(samples: samples) { events += took(u.chunkResult) }
+        events += await checkVoices()
         if Double(fed) / Self.sampleRate >= nextNaming {
             nextNaming += Self.nameEvery
             events += await nameSlots()
@@ -111,6 +122,40 @@ public actor LiveSpeakerTracker: SpeakerTracking {
             }
         }
         return [.turns(t)]
+    }
+
+    /// Checks each slot's current turn by its own voice against the library, so a line is named
+    /// after who is talking even when the slot is shared (four slots, more people) or unnamed.
+    private func checkVoices() async -> [LiveSpeakerEvent] {
+        guard let embedder, !checking else { return [] }
+        let from = Double(ringStart) / Self.sampleRate
+        let to = Double(ringStart + ring.count) / Self.sampleRate
+        var spans: [Range<TimeInterval>] = []
+        for slot in Set(turns.map(\.speaker)).sorted() {
+            guard let t = turns.last(where: { $0.speaker == slot }), t.end - t.start >= Self.checkFrom else { continue }
+            if let c = checked[slot], c.start == t.start, t.end - c.end < Self.checkEvery { continue }
+            let lo = max(t.start, t.end - Self.checkWindow, from), hi = min(t.end, to)
+            guard hi - lo >= Self.checkFrom else { continue }
+            checked[slot] = (t.start, t.end)
+            spans.append(lo..<hi)
+        }
+        guard let first = spans.map(\.lowerBound).min(), let last = spans.map(\.upperBound).max() else { return [] }
+        checking = true
+        defer { checking = false }
+        // Only the audio the spans need, copied before the await (the ring moves on meanwhile).
+        let a = Int((first - from) * Self.sampleRate), b = min(ring.count, Int((last - from) * Self.sampleRate) + 1)
+        let source = ArrayAudioSampleSource(samples: Array(ring[a..<b]))
+        guard let vectors = try? await embedder.embed(source: source, spans: spans.map { ($0.lowerBound - first)..<($0.upperBound - first) })
+        else { return [] }
+        var candidates = library
+        candidates.forget(myName)   // your voice is on the mic track
+        var events: [LiveSpeakerEvent] = []
+        for (span, v) in zip(spans, vectors) {
+            if let name = candidates.match(["voice": v])["voice"] {
+                events.append(.voice(start: span.lowerBound, end: span.upperBound, name: name))
+            }
+        }
+        return events
     }
 
     /// Compares each unnamed slot with enough speech in the ring against the library.

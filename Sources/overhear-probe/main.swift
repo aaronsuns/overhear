@@ -177,34 +177,58 @@ if args.count >= 3, args[1] == "live-speakers" {
         timed += got.map { (Double(i) / 16000, $0) }
     }
     events += await tracker.finish()
+    // --no-voice: drops the per-turn voice matches, for comparing with the slot names alone.
+    if args.contains("--no-voice") { timed.removeAll { if case .voice = $0.event { return true } else { return false } } }
     // --compare <transcript.md>: labels each others line as the live view would have when the
     // line was written (its start + 3 s), against the transcript's final speaker.
     if let md = opt("--compare") {
         let mine = opt("--name") ?? "Me"
         let lines = MeetingFile.lines(of: URL(fileURLWithPath: md)).filter { $0.speaker != mine }
-        var live = LiveSpeakers()
-        var k = 0
-        var agree: [String: (ok: Int, all: Int)] = [:]
-        var confusion: [String: [String: Int]] = [:]
-        for (n, l) in lines.enumerated() {
-            let shown = l.start + 3
-            while k < timed.count, timed[k].at <= shown {
-                switch timed[k].event {
-                case let .turns(t): live.add(t)
-                case let .named(slot, name): live.name(slot: slot, as: name)
+        // Scored twice: at the line's start + 3 s (the earlier baseline), and when the app writes
+        // it: after its last word and the echo window (the line's end is the next line's start,
+        // at most 5 s on).
+        for (title, when) in [("at start + 3 s", { (l: TranscriptLine, end: Double) in l.start + 3 }),
+                              ("when written", { (l: TranscriptLine, end: Double) in end + EchoDeduper.window })] {
+            var live = LiveSpeakers()
+            var k = 0
+            var agree: [String: (ok: Int, all: Int)] = [:]
+            var confusion: [String: [String: Int]] = [:]
+            for (n, l) in lines.enumerated() {
+                let end = max(min(n + 1 < lines.count ? lines[n + 1].start : l.start + 5, l.start + 5), l.start + 0.5)
+                let shown = when(l, end)
+                while k < timed.count, timed[k].at <= shown {
+                    switch timed[k].event {
+                    case let .turns(t): live.add(t)
+                    case let .named(slot, name): live.name(slot: slot, as: name)
+                    case let .voice(start, end, name): live.voice(start: start, end: end, name: name)
+                    }
+                    k += 1
                 }
-                k += 1
+                let got = live.label(start: l.start, end: end) ?? "Others"
+                agree[l.speaker, default: (0, 0)].all += 1
+                if got == l.speaker { agree[l.speaker]!.ok += 1 }
+                confusion[l.speaker, default: [:]][got, default: 0] += 1
             }
-            let end = min(n + 1 < lines.count ? lines[n + 1].start : l.start + 5, l.start + 5)
-            let got = live.label(start: l.start, end: max(end, l.start + 0.5)) ?? "Others"
-            agree[l.speaker, default: (0, 0)].all += 1
-            if got == l.speaker { agree[l.speaker]!.ok += 1 }
-            confusion[l.speaker, default: [:]][got, default: 0] += 1
-        }
-        for (who, a) in agree.sorted(by: { $0.key < $1.key }) {
-            print("\(who): \(a.ok)/\(a.all) lines named right live; shown as \(confusion[who]!.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
+            print("labelled \(title): \(agree.values.map(\.ok).reduce(0, +))/\(lines.count)")
+            for (who, a) in agree.sorted(by: { $0.key < $1.key }) {
+                print("  \(who): \(a.ok)/\(a.all); shown as \(confusion[who]!.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
+            }
         }
         for (at, e) in timed { if case let .named(slot, name) = e { print(String(format: "  %6.0f s: slot %@ named %@", at, slot, name)) } }
+        // Each voice match against the transcript line at the middle of its stretch.
+        var voiceTally: [String: [String: Int]] = [:]
+        var late: [Double] = []
+        for (at, e) in timed {
+            guard case let .voice(start, end, name) = e else { continue }
+            let mid = (start + end) / 2
+            let truth = lines.last { $0.start <= mid }?.speaker ?? "?"
+            voiceTally[name, default: [:]][truth, default: 0] += 1
+            late.append(at - end)
+        }
+        print("voice matches: \(late.count), arriving \(String(format: "%.1f", late.sorted().dropFirst(late.count / 2).first ?? 0)) s after their stretch (median)")
+        for (name, t) in voiceTally.sorted(by: { $0.key < $1.key }) {
+            print("  matched \(name): " + t.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        }
         exit(0)
     }
     print(String(format: "%.1f s of audio in %.2f s", Double(samples.count) / 16000, Date().timeIntervalSince(t0)))
@@ -212,6 +236,7 @@ if args.count >= 3, args[1] == "live-speakers" {
         switch e {
         case let .turns(ts): for t in ts { print(String(format: "  %7.2f–%7.2f  slot %@", t.start, t.end, t.speaker)) }
         case let .named(slot, name): print("  slot \(slot) is \(name)")
+        case let .voice(start, end, name): print(String(format: "  %7.2f–%7.2f  voice %@", start, end, name))
         }
     }
     exit(0)

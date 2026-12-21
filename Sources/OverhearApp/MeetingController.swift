@@ -390,6 +390,7 @@ public final class MeetingController: ObservableObject {
             switch e {
             case let .turns(t): liveSpeakers?.add(t)
             case let .named(slot, name): liveSpeakers?.name(slot: slot, as: name)
+            case let .voice(start, end, name): liveSpeakers?.voice(start: start, end: end, name: name)
             }
         }
     }
