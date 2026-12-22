@@ -218,7 +218,23 @@ if args.count >= 3, args[1] == "live-speakers" {
                 if got == l.speaker { agree[l.speaker]!.ok += 1 }
                 // --misses: each wrong label, with the line's time and length.
                 else if args.contains("--misses") {
-                    print(String(format: "    %6.1f s (%.1f s)  %@ shown as %@", l.start, end - l.start, l.speaker, got))
+                    // Speech per slot during the line, the voice matches overlapping it, and
+                    // seconds where two slots spoke at once.
+                    var per: [String: Double] = [:]
+                    var spans: [(Double, Double, String)] = []
+                    var voices: [String] = []
+                    for (at, e) in timed where at <= shown {
+                        if case let .turns(ts) = e { for t in ts {
+                            let o = min(end, t.end) - max(l.start, t.start)
+                            if o > 0 { per[t.speaker, default: 0] += o; spans.append((max(l.start, t.start), min(end, t.end), t.speaker)) }
+                        } }
+                        if case let .voice(slot, vs, ve, name) = e, min(end, ve) - max(l.start, vs) > 0 { voices.append("\(slot):\(name)") }
+                    }
+                    var both = 0.0
+                    for a in spans { for b in spans where b.2 > a.2 { both += max(0, min(a.1, b.1) - max(a.0, b.0)) } }
+                    let slots = per.sorted { $0.key < $1.key }.map { String(format: "%@ %.1f", $0.key, $0.value) }.joined(separator: ", ")
+                    print(String(format: "    %6.1f s (%.1f s)  %@ shown as %@  | slots [%@] overlap %.1f s | voice %@", l.start, end - l.start,
+                                 l.speaker, got, slots, both, Set(voices).sorted().joined(separator: " ")))
                 }
                 confusion[l.speaker, default: [:]][got, default: 0] += 1
             }
