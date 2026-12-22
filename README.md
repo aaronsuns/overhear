@@ -252,6 +252,26 @@ most can be changed in the Settings window.
   one per meeting it was named in; a voice in a new meeting gets the name whose closest sample is
   within a cosine distance of 0.4, each name at most once per meeting.
 
+### Known limitation: live names on short replies
+
+The live window sometimes puts the wrong name on a short reply ("yeah", "no", "exactly"). The
+transcript written after the meeting is not affected: it is made from the whole recording.
+
+- **How often:** replaying two real meetings with five people (others track, December 2026), about
+  85 % and 77 % of the other side's lines had the right name in the live window. Most of the rest
+  were a real name, but the wrong one.
+- **Why:** in those lines the live diarizer heard only 0.3–1.5 s of speech. That is below the
+  1.5 s a turn needs for its own voice check (`checkFrom` in `LiveSpeakerTracker`), so the line
+  takes the name of the slot Sortformer put it in, and Sortformer often puts a short reply in
+  another voice's slot. Overlapping speech caused only 3 of 15 such lines in one meeting, and no
+  wrong name came from a voice check.
+- **Tried:** checking turns from 1.0 s or 1.2 s changed nothing in either meeting; an embedding of
+  that little speech can't tell the voices apart.
+- **If it ever matters:** hold a short line back until the next turn shows whose slot it is, or
+  move to a live diarizer with more than four slots. Measure first with
+  `overhear-probe live-speakers <others.m4a> --library voices.json --name <you> --misses --compare <meeting.md>`,
+  which prints the score and, for each wrong line, its slots, overlap and voice matches.
+
 ## Support
 
 overhear is free and open source. If it saves you time and you'd like to say thanks, you can
