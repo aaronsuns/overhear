@@ -45,7 +45,7 @@
  "@type": "Article",
  "headline": "Install overhear on your Mac: download or build it yourself",
  "description": "Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn't notarized, or build it from source.",
- "dateModified": "2026-12-21",
+ "dateModified": "2026-12-22",
  "author": {
   "@type": "Person",
   "name": "Aaron Sun"
@@ -102,9 +102,9 @@
 <p class="crumbs"><a href="/">overhear</a> / Install overhear</p>
 <h1>Install overhear on your Mac: download or build it yourself</h1>
 <p class="lead">overhear is free and open source. It isn't notarized by Apple, which needs a paid developer account, so macOS asks you to confirm it once.</p>
-<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.1</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
 <h2>Download it</h2>
-<ol><li>Download <code>overhear-0.1.0.dmg</code> from the <a href="https://github.com/aaronsuns/overhear/releases/latest">latest release</a>, open it and drag overhear into Applications.</li><li>Double-click overhear in Applications. macOS says it could not verify the app; click <strong>Done</strong>.</li><li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to "overhear was blocked", click <strong>Open Anyway</strong> and confirm with your password. You do this once.</li></ol><p>Or in Terminal: <code>xattr -dr com.apple.quarantine /Applications/overhear.app</code>, then open it normally. Do this only for a build you trust.</p>
+<ol><li>Download <code>overhear-0.1.1.dmg</code> from the <a href="https://github.com/aaronsuns/overhear/releases/latest">latest release</a>, open it and drag overhear into Applications.</li><li>Double-click overhear in Applications. macOS says it could not verify the app; click <strong>Done</strong>.</li><li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to "overhear was blocked", click <strong>Open Anyway</strong> and confirm with your password. You do this once.</li></ol><p>Or in Terminal: <code>xattr -dr com.apple.quarantine /Applications/overhear.app</code>, then open it normally. Do this only for a build you trust.</p>
 <h2>First launch</h2>
 <p>overhear appears in the menu bar and asks for the <strong>microphone</strong>, <strong>system audio recording</strong> and, optionally, <strong>notifications</strong> and <strong>calendars</strong>. The speech models download the first time it records.</p><p><img class="shot" src="/img/menu.png" alt="overhear&#x27;s menu" width="300" height="337" loading="lazy"></p>
 <h2>Build it yourself</h2>
@@ -122,7 +122,7 @@ open dist/overhear.app</code></pre>
 <p>Downloaded builds are signed ad hoc, so macOS treats each version as a new app. Allow them again; it asks at launch, not during a meeting.</p>
 <h3>Does it run on Intel Macs?</h3>
 <p>No. The speech models need Apple silicon.</p>
-<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.0</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
+<div class="install"><a class="cta" href="https://github.com/aaronsuns/overhear/releases/latest">Download overhear for Mac <small>free · v0.1.1</small></a><p>macOS 14.4 or later, Apple silicon (M1 or newer). Or <a href="/install-overhear-mac">build it from source</a>.</p></div>
 </main>
 <footer>
   <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="https://github.com/aaronsuns/overhear">Source code</a> ·
