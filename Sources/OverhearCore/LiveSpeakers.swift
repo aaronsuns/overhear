@@ -38,8 +38,12 @@ public struct LiveSpeakers: Sendable {
         }
     }
 
-    public mutating func name(slot: String, as name: String) {
+    /// Names a slot. Returns the `Speaker N` label its earlier lines got, if it had one, so the
+    /// caller can rename those lines.
+    @discardableResult
+    public mutating func name(slot: String, as name: String) -> String? {
         names[slot] = name
+        return numbers[slot].map { "Speaker \($0)" }
     }
 
     /// A stretch of `slot`'s turn whose own voice matched `name` in the voice library. On that

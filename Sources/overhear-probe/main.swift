@@ -199,23 +199,37 @@ if args.count >= 3, args[1] == "live-speakers" {
             var k = 0
             var agree: [String: (ok: Int, all: Int)] = [:]
             var confusion: [String: [String: Int]] = [:]
+            var display: [String] = []   // as the window shows each line, renamed when its slot is named
             for (n, l) in lines.enumerated() {
                 let end = max(min(n + 1 < lines.count ? lines[n + 1].start : l.start + 5, l.start + 5), l.start + 0.5)
                 let shown = when(l, end)
                 while k < timed.count, timed[k].at <= shown {
                     switch timed[k].event {
                     case let .turns(t): live.add(t)
-                    case let .named(slot, name): live.name(slot: slot, as: name)
+                    case let .named(slot, name):
+                        if let old = live.name(slot: slot, as: name) { display = display.map { $0 == old ? name : $0 } }
                     case let .voice(slot, start, end, name): live.voice(slot: slot, start: start, end: end, name: name)
                     }
                     k += 1
                 }
                 let got = live.label(start: l.start, end: end) ?? "Others"
+                display.append(got)
                 agree[l.speaker, default: (0, 0)].all += 1
                 if got == l.speaker { agree[l.speaker]!.ok += 1 }
+                // --misses: each wrong label, with the line's time and length.
+                else if args.contains("--misses") {
+                    print(String(format: "    %6.1f s (%.1f s)  %@ shown as %@", l.start, end - l.start, l.speaker, got))
+                }
                 confusion[l.speaker, default: [:]][got, default: 0] += 1
             }
-            print("labelled \(title): \(agree.values.map(\.ok).reduce(0, +))/\(lines.count)")
+            while k < timed.count {   // the names that come later rename earlier lines
+                if case let .named(slot, name) = timed[k].event, let old = live.name(slot: slot, as: name) {
+                    display = display.map { $0 == old ? name : $0 }
+                }
+                k += 1
+            }
+            let renamed = zip(display, lines).filter { $0 == $1.speaker }.count
+            print("labelled \(title): \(agree.values.map(\.ok).reduce(0, +))/\(lines.count); after later names: \(renamed)/\(lines.count)")
             for (who, a) in agree.sorted(by: { $0.key < $1.key }) {
                 print("  \(who): \(a.ok)/\(a.all); shown as \(confusion[who]!.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
             }

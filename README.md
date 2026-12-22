@@ -90,8 +90,8 @@ status: final
 
 While recording, the other side's lines say who spoke: `Speaker 1`, `Speaker 2`…, or the name of
 a voice you have named once overhear has heard about four seconds of it (it checks every 20
-seconds). This tells up to four voices apart and labels each line about three seconds after it
-is said. When the meeting ends, overhear
+seconds); lines shown as `Speaker 1` before then get the name too. This tells up to four voices
+apart and labels each line about three seconds after it is said. When the meeting ends, overhear
 transcribes it again with a more accurate model (Parakeet TDT v3) and tells the other voices
 apart, then rewrites the file with `Speaker 1`, `Speaker 2`… This takes a minute or so, runs on
 the Mac in the background, and waits if another meeting starts. `status` is `live` while

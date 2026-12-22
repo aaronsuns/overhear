@@ -389,7 +389,11 @@ public final class MeetingController: ObservableObject {
         for e in events {
             switch e {
             case let .turns(t): liveSpeakers?.add(t)
-            case let .named(slot, name): liveSpeakers?.name(slot: slot, as: name)
+            case let .named(slot, name):
+                // Lines shown before the voice was recognised get its name too.
+                if let old = liveSpeakers?.name(slot: slot, as: name) {
+                    lines = lines.map { $0.speaker == old ? TranscriptLine(start: $0.start, speaker: name, text: $0.text) : $0 }
+                }
             case let .voice(slot, start, end, name): liveSpeakers?.voice(slot: slot, start: start, end: end, name: name)
             }
         }

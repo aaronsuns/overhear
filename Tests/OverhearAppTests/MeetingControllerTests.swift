@@ -497,7 +497,7 @@ private func eventually(_ condition: () async -> Bool) async {
     Issue.record("condition not met within 5 s")
 }
 
-@MainActor @Test func nameAppliesToLaterLines() async throws {
+@MainActor @Test func nameAppliesToEarlierAndLaterLines() async throws {
     let clock = Clock()
     let tracker = FakeTracker(atFinish: [])
     await tracker.then([.turns([SpeakerTurn(start: 0, end: 20, speaker: "0")])])
@@ -521,10 +521,10 @@ private func eventually(_ condition: () async -> Bool) async {
     try await Task.sleep(nanoseconds: 100_000_000)
     clock.now += 10
     await eventually { c.tick(); return c.lines.count == 2 }
-    #expect(c.lines.map(\.speaker) == ["Speaker 1", "Anna"])
+    #expect(c.lines.map(\.speaker) == ["Anna", "Anna"])   // the earlier line is renamed
     await c.stop()
     let text = try String(contentsOf: mdFiles(dir)[0], encoding: .utf8)
-    #expect(text.contains("Speaker 1: Before."))
+    #expect(text.contains("Anna: Before."))
     #expect(text.contains("Anna: After."))
 }
 

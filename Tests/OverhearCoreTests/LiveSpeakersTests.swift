@@ -134,3 +134,15 @@ private func turn(_ start: Double, _ end: Double, _ slot: String) -> SpeakerTurn
     s.voice(slot: "0", start: 2, end: 10, name: "Anna")
     #expect(s.label(start: 9.2, end: 11.5) == "Bo")
 }
+
+@Test func namingReturnsTheNumberItReplaces() {
+    var s = LiveSpeakers()
+    s.add([turn(0, 2, "0"), turn(3, 5, "1")])
+    #expect(s.label(start: 0, end: 2) == "Speaker 1")
+    // Slot 0's earlier lines said "Speaker 1": naming it tells the caller to rename them.
+    #expect(s.name(slot: "0", as: "Ada") == "Speaker 1")
+    #expect(s.label(start: 0, end: 2) == "Ada")
+    // A slot that never labelled a line had no number to replace.
+    #expect(s.name(slot: "1", as: "Bo") == nil)
+    #expect(s.label(start: 3, end: 5) == "Bo")
+}
