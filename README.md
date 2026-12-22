@@ -275,7 +275,7 @@ transcript written after the meeting is not affected: it is made from the whole 
 ## Support
 
 overhear is free and open source. If it saves you time and you'd like to say thanks, you can
-[buy me a coffee or send Bitcoin](https://zexa.se/support?ref=gh-overhear). Stars, bug reports and ideas help just as much.
+[buy me a coffee or send Bitcoin](https://zexa.se/support?ref=gh-overhear) or [support me on Ko-fi](https://ko-fi.com/aaronsuns). Stars, bug reports and ideas help just as much.
 
 ## Licence
 

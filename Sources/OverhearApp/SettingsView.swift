@@ -129,8 +129,19 @@ private struct GeneralPage: View {
             } header: { Text("Transcripts") } footer: {
                 Footnote("Each meeting is a Markdown file named after its date, time and title.")
             }
+            Section {
+                Link(destination: SupportLinks.zexa) { Label("Support on zexa.se", systemImage: "heart.fill") }
+                Link(destination: SupportLinks.kofi) { Label("Support on Ko-fi", systemImage: "cup.and.saucer.fill") }
+            } header: { Text("Support overhear") } footer: {
+                Footnote("overhear is free. Donations help pay for an Apple Developer account, so it can be signed and notarised.")
+            }
         }
     }
+}
+
+enum SupportLinks {
+    static let zexa = URL(string: "https://zexa.se/support?ref=app")!
+    static let kofi = URL(string: "https://ko-fi.com/aaronsuns")!
 }
 
 private struct RecordingPage: View {

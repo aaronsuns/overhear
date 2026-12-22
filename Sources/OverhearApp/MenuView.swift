@@ -51,6 +51,7 @@ public struct MenuView: View {
                 Button { open("speakers") } label: { MenuRowLabel("Name speakers…", icon: "person.2") }
                 Button { model.openOutputFolder() } label: { MenuRowLabel("Transcripts folder", icon: "folder") }
                 Button { open("settings") } label: { MenuRowLabel("Settings…", icon: "gearshape") }
+                Button { NSWorkspace.shared.open(SupportLinks.zexa) } label: { MenuRowLabel("Support overhear", icon: "heart") }
             }
             .buttonStyle(MenuRowStyle())
             Divider().padding(.horizontal, -4)

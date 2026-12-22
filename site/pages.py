@@ -50,7 +50,7 @@ HEAD = """<!doctype html>
 FOOT = """<footer>
   <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="{REPO}">Source code</a> ·
   <a href="{REPO}/issues">Questions and bug reports</a> · <a href="{REPO}/releases">All releases</a> ·
-  <a href="https://zexa.se/support?ref=overhear">☕ Buy me a coffee</a></p>
+  <a href="https://zexa.se/support?ref=overhear">☕ Buy me a coffee</a> · <a href="https://ko-fi.com/aaronsuns">Ko-fi</a></p>
   <p>Guides: {guides}</p>
   <p>Made by <a href="https://zexa.se">Zexa</a>. Microsoft Teams is a trademark of Microsoft; overhear is not affiliated with Microsoft.</p>
 </footer>
