@@ -9,3 +9,5 @@
    notifications. The speech models (about 2.5 GB) download the first time it records.
 
 Requires macOS 14.4 or later on Apple silicon. Everything runs on your Mac.
+
+Licence: from 0.1.2 overhear is under the PolyForm Shield License 1.0.0: free to use, including at work, but not to sell or build a competing product from. 0.1.0 and 0.1.1 stay under Apache 2.0.
