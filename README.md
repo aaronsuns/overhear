@@ -252,6 +252,11 @@ most can be changed in the Settings window.
   one per meeting it was named in; a voice in a new meeting gets the name whose closest sample is
   within a cosine distance of 0.4, each name at most once per meeting.
 
+## Support
+
+overhear is free and open source. If it saves you time and you'd like to say thanks, you can
+[buy me a coffee or send Bitcoin](https://zexa.se/support?ref=gh-overhear). Stars, bug reports and ideas help just as much.
+
 ## Licence
 
 Apache License 2.0. See [LICENSE](LICENSE). Third-party components and model licences are listed
