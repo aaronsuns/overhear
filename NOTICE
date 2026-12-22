@@ -1,7 +1,11 @@
 overhear
 Copyright 2026 Aaron Sun
 
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+Licensed under the PolyForm Shield License 1.0.0 (see LICENSE): free to use, including inside a
+company, but not to sell or to build a competing product from.
+
+Releases v0.1.0 and v0.1.1 were published under the Apache License 2.0 (LICENSES/Apache-2.0-v0.1.x.txt)
+and stay available under it. Later releases use the PolyForm Shield License.
 
 This software uses the following third-party components.
 

@@ -274,10 +274,13 @@ transcript written after the meeting is not affected: it is made from the whole 
 
 ## Support
 
-overhear is free and open source. If it saves you time and you'd like to say thanks, you can
+overhear is free, and the source is public. If it saves you time and you'd like to say thanks, you can
 [buy me a coffee or send Bitcoin](https://zexa.se/support?ref=gh-overhear) or [support me on Ko-fi](https://ko-fi.com/aaronsuns). Stars, bug reports and ideas help just as much.
 
 ## Licence
 
-Apache License 2.0. See [LICENSE](LICENSE). Third-party components and model licences are listed
-in [NOTICE](NOTICE).
+[PolyForm Shield License 1.0.0](LICENSE). You can use overhear for anything, including at work, and read
+and change the source. You can't sell it, or use it to build a product that competes with it. That makes it
+source-available rather than open source. Releases v0.1.0 and v0.1.1 stay under Apache 2.0
+([text](LICENSES/Apache-2.0-v0.1.x.txt)). Contributions will need a contributor licence agreement, so the
+author can keep offering paid editions. Third-party components and model licences are listed in [NOTICE](NOTICE).

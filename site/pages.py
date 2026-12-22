@@ -48,7 +48,7 @@ HEAD = """<!doctype html>
 """
 
 FOOT = """<footer>
-  <p><strong>overhear</strong> is free and open source (Apache 2.0). <a href="{REPO}">Source code</a> ·
+  <p><strong>overhear</strong> is free, with the source public (PolyForm Shield licence). <a href="{REPO}">Source code</a> ·
   <a href="{REPO}/issues">Questions and bug reports</a> · <a href="{REPO}/releases">All releases</a> ·
   <a href="https://zexa.se/support?ref=overhear">☕ Buy me a coffee</a> · <a href="https://ko-fi.com/aaronsuns">Ko-fi</a></p>
   <p>Guides: {guides}</p>
@@ -201,7 +201,7 @@ guide("meetily-alternative", "overhear vs Meetily",
    ("Side by side",
     "<table><tr><th></th><th>overhear</th><th>Meetily</th></tr>"
     "<tr><td>Price</td><td>Free, no paid tier</td><td>Community edition free; Pro $10 per user per month, billed yearly</td></tr>"
-    "<tr><td>Licence</td><td>Apache 2.0</td><td>MIT (community edition); a custom licence for the advanced version</td></tr>"
+    "<tr><td>Licence</td><td>PolyForm Shield (source-available; free to use, not to resell)</td><td>MIT (community edition); a custom licence for the advanced version</td></tr>"
     "<tr><td>Platforms</td><td>macOS 14.4+, Apple silicon only</td><td>Windows, macOS (Apple silicon), Linux; Pro on Windows and macOS</td></tr>"
     "<tr><td>Starts by itself with a meeting</td><td>Yes, free (measured with Teams)</td><td>\"Auto-detect meetings\" is a Pro feature</td></tr>"
     "<tr><td>Speaker names</td><td>Free: voices are told apart, and a voice you name once is recognised in later meetings</td><td>Speaker identification is a Pro feature</td></tr>"
@@ -218,7 +218,7 @@ guide("meetily-alternative", "overhear vs Meetily",
     "<li>Automatic start and stop has only been measured with Microsoft Teams; other meeting apps can be added in Settings.</li>"
     "<li>Not notarized by Apple, so macOS asks you to confirm it once. See the <a href=\"/install-overhear-mac\">install guide</a>.</li></ul>")],
   [("Is overhear really free?",
-    "Yes. It is open source under Apache 2.0, with no account, no trial and no paid tier. A coffee link in the footer is the only ask."),
+    "Yes. The source is public under the PolyForm Shield licence: free to use, including at work, but not to resell. There is no account, no trial and no paid tier. A coffee link in the footer is the only ask."),
    ("Does overhear have the Meetily Pro features?",
     "Two of them: starting by itself with your meeting and naming speakers, which Meetily lists as Pro. It does not have summaries, PDF or DOCX export, or Windows and Linux builds."),
    ("Can I use both?",
@@ -229,7 +229,7 @@ guide("meetily-alternative", "overhear vs Meetily",
 guide("install-overhear-mac", "Install overhear",
   "Install overhear on your Mac: download or build it yourself",
   "Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn't notarized, or build it from source.",
-  "overhear is free and open source. It isn't notarized by Apple, which needs a paid developer account, so macOS asks you to confirm it once.",
+  "overhear is free, and its source is public. It isn't notarized by Apple, which needs a paid developer account, so macOS asks you to confirm it once.",
   [("Download it",
     "<ol><li>Download <code>overhear-" + VERSION + ".dmg</code> from the <a href=\"" + DOWNLOAD + "\">latest release</a>, open it and drag overhear into Applications.</li>"
     "<li>Double-click overhear in Applications. macOS says it could not verify the app; click <strong>Done</strong>.</li>"
@@ -253,7 +253,7 @@ guide("install-overhear-mac", "Install overhear",
 # ---------------------------------------------------------------- home page
 
 HOME_FAQ = [
-  ("Is overhear free?", "Yes. It is free and open source under the Apache 2.0 licence, with no account and no subscription."),
+  ("Is overhear free?", "Yes. It is free, with the source public under the PolyForm Shield licence (use it anywhere, including at work; just don't resell it), and there is no account and no subscription."),
   ("Can it transcribe a Teams meeting when transcription is turned off?",
    "Yes. It transcribes what your Mac plays and records, whatever the meeting's own setting is, and no bot joins the call. Tell the others that you are transcribing."),
   ("Does anything leave my Mac?", "No. Speech recognition runs on the Mac. Audio, transcripts and voices stay there."),
@@ -274,10 +274,10 @@ FEATURES = [
 
 def home():
     app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "overhear",
-           "description": "A free, open-source macOS menu bar app that transcribes Microsoft Teams meetings in real time on your Mac, even when meeting transcription is turned off. On-device speech models; nothing leaves the Mac.",
+           "description": "A free macOS menu bar app that transcribes Microsoft Teams meetings in real time on your Mac, even when meeting transcription is turned off. On-device speech models; nothing leaves the Mac.",
            "url": SITE + "/", "image": SITE + "/img/icon-512.png", "screenshot": SITE + "/img/live-transcript.png",
            "applicationCategory": "BusinessApplication", "operatingSystem": "macOS 14.4 or later",
-           "downloadUrl": DOWNLOAD, "softwareVersion": VERSION, "license": "https://www.apache.org/licenses/LICENSE-2.0",
+           "downloadUrl": DOWNLOAD, "softwareVersion": VERSION, "license": "https://polyformproject.org/licenses/shield/1.0.0",
            "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
            "keywords": "Teams meeting transcription, meeting transcript Mac, offline transcription, local AI, speech to text, speaker diarization",
            "author": {"@type": "Person", "name": "Aaron Sun"},
@@ -290,7 +290,7 @@ def home():
   <p class="lead">overhear is a free menu bar app that writes a live transcript of your Microsoft Teams meetings, with who said what, using speech models that run on your Mac. No bot joins the call and nothing is uploaded.</p>
   <div class="ctas"><a class="cta" href="{DOWNLOAD}">Download for Mac <small>free · v{VERSION}</small></a>
   <a class="ghost" href="{REPO}">View on GitHub</a></div>
-  <p class="small">{REQS} Open source, Apache 2.0.</p>
+  <p class="small">{REQS} Source available, PolyForm Shield licence.</p>
 </header>
 <main>
 {shot("live-transcript", "overhear's live transcript window during a meeting, each speaker's lines under their name", 1520, 690)}
@@ -329,7 +329,7 @@ def home():
 </main>
 """
     page("", "overhear: free Teams meeting transcription on your Mac, offline",
-         "Free, open-source Mac app that transcribes Microsoft Teams meetings live, even when transcription is off. On-device AI; nothing leaves your Mac.",
+         "Free Mac app that transcribes Microsoft Teams meetings live, even when transcription is off. On-device AI; nothing leaves your Mac.",
          body, ld(app, faq_ld(HOME_FAQ)), ogtype="website")
 
 
