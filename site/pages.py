@@ -191,6 +191,41 @@ guide("meeting-speaker-identification", "Who said what",
    ("How many speakers can it tell apart?",
     "Up to four at a time live; after the meeting there is no fixed limit, though more voices means more mistakes.")]),
 
+guide("meetily-alternative", "overhear vs Meetily",
+  "overhear vs Meetily: a free on-device meeting transcriber for Mac",
+  "overhear vs Meetily: both transcribe meetings on your own computer. A fair comparison of platforms, summaries, speaker names and price.",
+  "Meetily is a popular open-source meeting notetaker that also runs on your own computer. overhear does a narrower job on the Mac only, and gives away what Meetily sells in its Pro tier. Here is where each one is the better pick.",
+  [("The short version",
+    "<ul><li><strong>Pick Meetily</strong> if you use Windows or Linux, want AI summaries, or want one tool for any meeting app.</li>"
+    "<li><strong>Pick overhear</strong> if you are on a Mac with Microsoft Teams and want a lightweight menu bar app that starts by itself, tells the voices apart, remembers their names and costs nothing, with no Pro tier.</li></ul>"),
+   ("Side by side",
+    "<table><tr><th></th><th>overhear</th><th>Meetily</th></tr>"
+    "<tr><td>Price</td><td>Free, no paid tier</td><td>Community edition free; Pro $10 per user per month, billed yearly</td></tr>"
+    "<tr><td>Licence</td><td>Apache 2.0</td><td>MIT (community edition); a custom licence for the advanced version</td></tr>"
+    "<tr><td>Platforms</td><td>macOS 14.4+, Apple silicon only</td><td>Windows, macOS (Apple silicon), Linux; Pro on Windows and macOS</td></tr>"
+    "<tr><td>Starts by itself with a meeting</td><td>Yes, free (measured with Teams)</td><td>\"Auto-detect meetings\" is a Pro feature</td></tr>"
+    "<tr><td>Speaker names</td><td>Free: voices are told apart, and a voice you name once is recognised in later meetings</td><td>Speaker identification is a Pro feature</td></tr>"
+    "<tr><td>AI summaries</td><td>No: transcripts only</td><td>Yes, with templates (custom templates are Pro)</td></tr>"
+    "<tr><td>Output</td><td>One Markdown file per meeting</td><td>Copy the summary as Markdown; Pro saves Markdown, PDF and DOCX</td></tr>"
+    "<tr><td>Speech models</td><td>NVIDIA Nemotron (live) and Parakeet TDT v3 (after the meeting)</td><td>Whisper or Parakeet</td></tr>"
+    "<tr><td>Where your audio goes</td><td>Nowhere: no cloud option exists</td><td>Local by default; cloud AI providers are optional with your own key</td></tr></table>"
+    "<p class=\"small\">The Meetily column is taken from its <a href=\"https://meetily.ai/pricing\">pricing page</a>, website and <a href=\"https://github.com/Zackriya-Solutions/meetily\">README</a> as read on 22 December 2026. It may have changed; check theirs before deciding.</p>"),
+   ("Why overhear exists",
+    "<p>The popular tools I tried felt heavy for a simple need: a clean transcript of a meeting, on the Mac, without joining a bot to the call or paying monthly. overhear is that and nothing more: a menu bar app, two audio tracks (you and everyone else), local models, a Markdown file.</p>"
+    + shot("live-transcript", "overhear's live transcript window, each speaker's lines under their name", 1520, 690)),
+   ("What overhear does not do",
+    "<ul><li>No Windows or Linux version, and no Intel Macs.</li><li>No AI summary or action items. The Markdown files are easy to hand to any AI later.</li>"
+    "<li>Automatic start and stop has only been measured with Microsoft Teams; other meeting apps can be added in Settings.</li>"
+    "<li>Not notarized by Apple, so macOS asks you to confirm it once. See the <a href=\"/install-overhear-mac\">install guide</a>.</li></ul>")],
+  [("Is overhear really free?",
+    "Yes. It is open source under Apache 2.0, with no account, no trial and no paid tier. A coffee link in the footer is the only ask."),
+   ("Does overhear have the Meetily Pro features?",
+    "Two of them: starting by itself with your meeting and naming speakers, which Meetily lists as Pro. It does not have summaries, PDF or DOCX export, or Windows and Linux builds."),
+   ("Can I use both?",
+    "Yes. They don't conflict. Some people use overhear for the Teams transcript on a Mac and a summary tool on top of the Markdown file."),
+   ("Is it legal to record my meetings?",
+    "That depends on where you live and work. Tell the other people. overhear does not announce itself in the meeting.")]),
+
 guide("install-overhear-mac", "Install overhear",
   "Install overhear on your Mac: download or build it yourself",
   "Install the free overhear app on macOS: the disk image, the one-time Open Anyway step for an app that isn't notarized, or build it from source.",
