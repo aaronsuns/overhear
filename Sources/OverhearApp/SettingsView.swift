@@ -252,13 +252,42 @@ private struct SpeakersPage: View {
 
 private struct AudioPage: View {
     @ObservedObject var model: AppModel
+    @State private var custom = false
+    private static let presets = [7, 14, 30, 90, 365]
+    private static let customTag = -1
+
+    /// The picker shows "Custom…" when the saved number isn't one of the presets, or when it was just chosen.
+    private var choice: Binding<Int> {
+        Binding(
+            get: {
+                let d = model.settings.keepAudioDays
+                return custom || (d != 0 && !Self.presets.contains(d)) ? Self.customTag : d
+            },
+            set: { v in
+                custom = v == Self.customTag
+                if !custom { model.settings.keepAudioDays = v }
+            })
+    }
 
     var body: some View {
         Form {
             Section {
-                Picker("Keep each meeting's audio for", selection: $model.settings.keepAudioDays) {
+                Picker("Keep each meeting's audio for", selection: choice) {
                     Text("Don't keep").tag(0)
-                    ForEach([7, 14, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
+                    ForEach(Self.presets, id: \.self) { Text("\($0) days").tag($0) }
+                    Text("Custom…").tag(Self.customTag)
+                }
+                if choice.wrappedValue == Self.customTag {
+                    LabeledContent("Number of days") {
+                        HStack(spacing: 6) {
+                            TextField("Days", value: $model.settings.keepAudioDays, format: .number)
+                                .multilineTextAlignment(.trailing).frame(width: 70)
+                            Stepper("", value: $model.settings.keepAudioDays, in: 1...3650).labelsHidden()
+                        }
+                    }
+                    .onChange(of: model.settings.keepAudioDays) { _, d in
+                        if d < 1 { model.settings.keepAudioDays = 1 } else if d > 3650 { model.settings.keepAudioDays = 3650 }
+                    }
                 }
                 FolderRow(title: "Save audio in", url: model.settings.audioFolder) { model.settings.audioFolder = $0 }
             } header: { Text("Meeting audio") } footer: {
