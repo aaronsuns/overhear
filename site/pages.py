@@ -11,7 +11,7 @@ from pathlib import Path
 SITE = "https://overhear.zexa.se"
 REPO = "https://github.com/aaronsuns/overhear"
 DOWNLOAD = REPO + "/releases/latest"
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 UPDATED = "2026-12-22"
 OUT = Path(__file__).parent / "public"
 REQS = "macOS 14.4 or later, Apple silicon (M1 or newer)."
