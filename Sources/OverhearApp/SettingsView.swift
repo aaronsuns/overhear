@@ -10,7 +10,7 @@ public struct SettingsView: View {
     public init(model: AppModel) { self.model = model }
 
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", recording = "Recording", speakers = "Speakers", audio = "Audio"
+        case general = "General", recording = "Recording", speakers = "Speakers", audio = "Audio", about = "About"
         var id: Self { self }
         var icon: String {
             switch self {
@@ -18,6 +18,7 @@ public struct SettingsView: View {
             case .recording: "record.circle.fill"
             case .speakers: "person.2.fill"
             case .audio: "waveform"
+            case .about: "info.circle.fill"
             }
         }
         var tint: Color {
@@ -26,6 +27,7 @@ public struct SettingsView: View {
             case .recording: .red
             case .speakers: .blue
             case .audio: .orange
+            case .about: .teal
             }
         }
     }
@@ -45,6 +47,7 @@ public struct SettingsView: View {
                 case .recording: RecordingPage(model: model)
                 case .speakers: SpeakersPage(model: model)
                 case .audio: AudioPage(model: model)
+                case .about: AboutPage()
                 }
             }
             .formStyle(.grouped)
@@ -142,6 +145,8 @@ private struct GeneralPage: View {
 enum SupportLinks {
     static let zexa = URL(string: "https://zexa.se/support?ref=app")!
     static let kofi = URL(string: "https://ko-fi.com/aaronsuns")!
+    static let repo = URL(string: "https://github.com/aaronsuns/overhear")!
+    static let site = URL(string: "https://overhear.zexa.se")!
 }
 
 private struct RecordingPage: View {
@@ -292,6 +297,34 @@ private struct AudioPage: View {
                 FolderRow(title: "Save audio in", url: model.settings.audioFolder) { model.settings.audioFolder = $0 }
             } header: { Text("Meeting audio") } footer: {
                 Footnote("Kept audio lets you transcribe a meeting again with a better model. About 30 MB an hour.")
+            }
+        }
+    }
+}
+
+private struct AboutPage: View {
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("overhear").font(.title2.weight(.semibold))
+                        Text("Version \(AppModel.version)").foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+                .padding(.vertical, 4)
+                LabeledContent("Licence", value: "PolyForm Shield 1.0.0")
+                Link("Source code and releases", destination: SupportLinks.repo)
+                Link("Website", destination: SupportLinks.site)
+            } footer: {
+                Footnote("Free to use, including at work; not to sell or to build a competing product from. Everything runs on this Mac.")
+            }
+            Section {
+                Link(destination: SupportLinks.zexa) { Label("Support on zexa.se", systemImage: "heart.fill") }
+                Link(destination: SupportLinks.kofi) { Label("Support on Ko-fi", systemImage: "cup.and.saucer.fill") }
+            } header: { Text("Support overhear") } footer: {
+                Footnote("Donations help pay for an Apple Developer account, so overhear can be signed and notarised.")
             }
         }
     }
